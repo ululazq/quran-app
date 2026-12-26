@@ -73,8 +73,7 @@ void main() {
   });
 
   test('every backsound has its own footage and photo', () {
-    // The night recording uses the default scene.
-    expect({...AmbientBackground.scenes.keys, 'night'}, Backsound.presets.map((b) => b.id).toSet());
+    expect(AmbientBackground.scenes.keys.toSet(), Backsound.presets.map((b) => b.id).toSet());
     expect(AmbientBackground.scenes.values.toSet(), hasLength(AmbientBackground.scenes.length));
     for (final name in [...AmbientBackground.scenes.values, AmbientBackground.defaultScene]) {
       expect(File('assets/videos/$name.mp4').existsSync(), isTrue, reason: name);

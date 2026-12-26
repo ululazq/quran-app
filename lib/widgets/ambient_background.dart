@@ -7,9 +7,10 @@ class AmbientBackground extends StatefulWidget {
   /// Backsound id to the video and photo in assets/videos. Others use [defaultScene].
   static const scenes = {
     'rain': 'lake_rain_video',
-    'ocean': 'wave_video',
-    'birds': 'morning_birds',
-    'wind': 'wind_video',
+    'ocean': 'beach_video',
+    'birds': 'forest_stream_video',
+    'wind': 'misty_forest_video',
+    'night': 'full_moon_video',
     'fireplace': 'bonfire_video',
     'river': 'river_video',
     'waterfall': 'waterfall_video',
