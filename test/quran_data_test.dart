@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +11,7 @@ import 'package:quran_app/models/backsound_model.dart';
 import 'package:quran_app/models/qari_model.dart';
 import 'package:quran_app/services/quran_repository.dart';
 import 'package:quran_app/utils/search.dart';
-import 'package:quran_app/widgets/ambient_scenes.dart';
+import 'package:quran_app/widgets/ambient_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -73,15 +72,13 @@ void main() {
     }
   });
 
-  test('every backsound has its own scene', () {
-    const withVideo = {'rain', 'ocean', 'wind', 'birds', 'night', 'fireplace'};
-    expect({...withVideo, ...ambientScenes.keys}, Backsound.presets.map((b) => b.id).toSet());
-    for (final paint in ambientScenes.values) {
-      for (final size in const [Size(320, 568), Size(1024, 768)]) {
-        final recorder = PictureRecorder();
-        paint(Canvas(recorder), size, 0.5);
-        recorder.endRecording().dispose();
-      }
+  test('every backsound has its own footage and photo', () {
+    // The night recording uses the default starry scene.
+    expect({...AmbientBackground.scenes.keys, 'night'}, Backsound.presets.map((b) => b.id).toSet());
+    expect(AmbientBackground.scenes.values.toSet(), hasLength(AmbientBackground.scenes.length));
+    for (final name in [...AmbientBackground.scenes.values, AmbientBackground.defaultScene]) {
+      expect(File('assets/videos/$name.mp4').existsSync(), isTrue, reason: name);
+      expect(File('assets/videos/$name.jpg').existsSync(), isTrue, reason: name);
     }
   });
 

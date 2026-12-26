@@ -40,6 +40,7 @@ Cara membuat APK rilis ada di [BUILD_APK.md](BUILD_APK.md).
 - Nama dan arti surah: [equran.id](https://equran.id)
 - Audio dan waktu ayat: [MP3Quran](https://mp3quran.net)
 - Suara sungai, air terjun, tenda, dan katak: [BigSoundBank](https://bigsoundbank.com) oleh Joseph Sardin (CC0)
+- Video sungai, air terjun, hutan hujan, danau malam, dan kabut: [Mixkit](https://mixkit.co), [Stock Video Free License](https://mixkit.co/license/). Klip ini tidak ikut lisensi kode repo ini
 - Font: [Amiri Quran](https://github.com/aliftype/amiri), SIL OFL 1.1
 
 ## Lisensi
