@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../screens/player/player_screen.dart';
+import '../screens/home/surah_list_view.dart';
 import '../services/audio_player_service.dart';
 import '../theme/app_theme.dart';
 import 'player_controls.dart';
@@ -32,7 +32,7 @@ class MiniPlayer extends StatelessWidget {
           side: const BorderSide(color: AppTheme.divider),
         ),
         child: InkWell(
-          onTap: () => Navigator.push(context, PlayerScreen.route()),
+          onTap: () => openPlayer(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -100,6 +100,18 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('keyboard stays closed after leaving a player opened from search', (tester) async {
+    final app = await TestApp.pump(tester);
+    await tester.showKeyboard(find.byType(TextField).first);
+    await tester.enterText(find.byType(TextField).first, 'yaseen');
+    await app.settle(tester);
+    await app.tap(tester, find.byType(SurahCard));
+    await app.tap(tester, find.byTooltip('Tutup pemutar'));
+    expect(find.text('yaseen'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await app.close(tester);
+  });
+
   testWidgets('favorite from the list appears in the favorites tab', (tester) async {
     final app = await TestApp.pump(tester);
     await app.tap(tester, find.byTooltip('Tambah ke favorit').first);

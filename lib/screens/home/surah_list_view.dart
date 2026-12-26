@@ -9,6 +9,13 @@ import '../../widgets/search_field.dart';
 import '../../widgets/surah_card.dart';
 import '../player/player_screen.dart';
 
+void openPlayer(BuildContext context) {
+  // Otherwise closing the player hands focus back to the search field and the
+  // keyboard pops up.
+  FocusManager.instance.primaryFocus?.unfocus();
+  Navigator.push(context, PlayerScreen.route());
+}
+
 void playAndOpen(BuildContext context, Surah surah) {
   final player = context.read<AudioPlayerService>();
   // Reopening the surah that is already on must not restart it.
@@ -17,7 +24,7 @@ void playAndOpen(BuildContext context, Surah surah) {
   } else if (!player.isPlaying) {
     player.resume();
   }
-  Navigator.push(context, PlayerScreen.route());
+  openPlayer(context);
 }
 
 class SurahListView extends StatefulWidget {
