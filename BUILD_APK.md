@@ -34,3 +34,11 @@ pembaruan dan pengguna harus menghapus aplikasinya lebih dulu.
 ## Menaikkan versi
 
 Ubah `version` di `pubspec.yaml` dan nilai di `lib/app_info.dart`. Tes akan gagal jika keduanya berbeda.
+
+## Uji di emulator
+
+Workflow **Uji emulator** memasang APK rilis di emulator Android 14 dan
+menjalankan `tool/emulator/uji.py`: pemutaran, layar mati, notifikasi, penanda
+ayat, tanpa internet, sleep timer, dan rekaman suara alam. Isi `apk_run` dengan
+nomor run workflow Android yang APK-nya mau diuji. Tangkapan layar dan log ada
+di artifact.
