@@ -345,11 +345,22 @@ def ayat():
     start = {t["ayah"]: t["start_time"] / 1000 for t in json.load(urllib.request.urlopen(req, timeout=30))}
     launch()
     open_surah("Al-Mulk"); playing("Al-Mulk")
+    for k in (2, 3):
+        # Sampled around the switch: the screen must change when the reciter does.
+        wait(lambda s: s[1] > start[k] - 4, 60)
+        before = seen = None
+        while session()[1] < start[k] + 6:
+            a = session()[1]
+            if any(f"Ayat {k} dari 30" in label(n) for n in nodes()): seen = session()[1]; break
+            before = a
+        ok = seen is not None and before is not None and before < start[k] + 1 and seen > start[k] - .5
+        check(f"ayat {k} tampil sendiri tepat waktu", ok, f"mulai {start[k]:.1f}, belum tampil {before}, tampil {seen}")
+        shot(f"00-ayat-{k}-langsung")
+    dump("langsung")
     icon("Teks ayat"); time.sleep(3); shot("01-teks"); dump("teks")
     check("teks ayat tampil", find("Ayat 1"))
-    s = wait(lambda s: s[1] > start[2] + 2, 60); time.sleep(1); shot("02-ayat-2")
-    print("posisi saat 02-ayat-2:", session()[1], "mulai ayat 2, 3:", start[2], start[3])
-    target = next((n for n in reversed(nodes()) if re.search(r"\bAyat ([345])\b", label(n)) and n.get("clickable") == "true"), None)
+    shot("02-teks-mengikuti")
+    target = next((n for n in reversed(nodes()) if re.search(r"\bAyat ([4567])\b", label(n)) and n.get("clickable") == "true"), None)
     if check("ayat bisa diketuk", target is not None):
         k = int(re.search(r"\bAyat (\d+)\b", label(target)).group(1))
         tap_node(target); time.sleep(2); s = session()
