@@ -13,6 +13,7 @@ import '../../widgets/ambient_background.dart';
 import '../../widgets/player_controls.dart';
 import '../../widgets/surah_card.dart';
 import 'ayah_reader.dart';
+import 'live_ayah.dart';
 import 'mixer_sheet.dart';
 import 'playlist_sheet.dart';
 
@@ -185,7 +186,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: PageView.builder(
                   controller: _pages,
                   itemCount: _repository.surahs.length,
-                  itemBuilder: (context, index) => _SurahPage(surah: _repository.surahs[index]),
+                  itemBuilder: (context, index) => _buildPage(_repository.surahs[index]),
                 ),
               ),
             ),
@@ -205,6 +206,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   : const SizedBox.shrink(),
         ),
       ],
+    );
+  }
+
+  /// The recited ayah when it is known, otherwise the surah title.
+  Widget _buildPage(Surah surah) {
+    final text = _text;
+    if (surah != _player.currentSurah || text == null || _timings.isEmpty) return _SurahPage(surah: surah);
+    return LiveAyah(
+      surah: surah,
+      qari: _player.currentQari.name,
+      text: text,
+      timings: _timings,
+      activeAyah: _activeAyah,
+      position: _player.position,
+      onOpenReader: () => setState(() => _showReader = true),
     );
   }
 

@@ -4,14 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:quran_app/screens/player/ayah_reader.dart';
+import 'package:quran_app/screens/player/live_ayah.dart';
 import 'package:quran_app/widgets/qari_card.dart';
 import 'package:quran_app/widgets/surah_card.dart';
 
 import 'support/app.dart';
 
-http.Response _timings(Uri url) => http.Response(
+http.Response _timings(Uri url) => _timingsFor(7, url);
+
+http.Response _timingsFor(int ayahs, Uri url) => http.Response(
   jsonEncode([
-    for (var i = 1; i <= 7; i++) {'ayah': i, 'start_time': i * 5000, 'end_time': i * 5000 + 4900},
+    for (var i = 1; i <= ayahs; i++) {'ayah': i, 'start_time': i * 5000, 'end_time': i * 5000 + 4900},
   ]),
   url.path.contains('ayat_timing') ? 200 : 404,
 );
@@ -23,7 +27,7 @@ void main() {
     expect(app.player.isPlaying, isTrue);
 
     await app.tap(tester, find.byTooltip('Buka teks ayat'));
-    expect(find.textContaining('nama Allah'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AyahReader), matching: find.textContaining('nama Allah')), findsOneWidget);
     expect(find.text('Al-Fatihah • 7 ayat'), findsOneWidget);
 
     await tester.runAsync(() => app.player.seek(const Duration(seconds: 16)));
@@ -31,6 +35,57 @@ void main() {
     // Tapping an ayah seeks to its start.
     await app.tap(tester, find.text('4').last);
     expect(app.platform.player!.seeks.last.position, const Duration(seconds: 20));
+    await app.close(tester);
+  });
+
+  testWidgets('the player shows the recited ayah without opening the reader', (tester) async {
+    final app = await TestApp.pump(tester, respond: _timings);
+    await app.tap(tester, find.text('Al-Fatihah'));
+    Finder shown(String text) => find.descendant(of: find.byType(LiveAyah), matching: find.textContaining(text));
+    Future<void> goTo(int seconds) async {
+      await tester.runAsync(() => app.player.seek(Duration(seconds: seconds)));
+      await app.settle(tester);
+    }
+
+    await goTo(11);
+    expect(shown('Ayat 2 dari 7'), findsOneWidget);
+    expect(shown('Segala puji'), findsOneWidget);
+    await goTo(21);
+    expect(shown('Ayat 4 dari 7'), findsOneWidget);
+    expect(shown('Segala puji'), findsNothing);
+    expect(shown('Hari Pembalasan'), findsOneWidget);
+
+    await app.tap(tester, shown('Hari Pembalasan'));
+    expect(find.byTooltip('Tutup teks ayat'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  testWidgets('a long ayah scrolls along with the recitation', (tester) async {
+    final app = await TestApp.pump(
+      tester,
+      size: const Size(320, 568),
+      respond:
+          (url) => http.Response(
+            jsonEncode([
+              for (var i = 1; i <= 286; i++) {'ayah': i, 'start_time': i * 2000, 'end_time': i * 2000 + 1900},
+            ]),
+            200,
+          ),
+    );
+    await app.tap(tester, find.text('Al-Baqarah'));
+    double offset() =>
+        tester
+            .state<ScrollableState>(find.descendant(of: find.byType(LiveAyah), matching: find.byType(Scrollable)))
+            .position
+            .pixels;
+    await tester.runAsync(() => app.player.seek(const Duration(milliseconds: 564050)));
+    await app.settle(tester);
+    expect(find.text('Ayat 282 dari 286'), findsOneWidget);
+    expect(offset(), 0);
+    await tester.runAsync(() => app.player.seek(const Duration(milliseconds: 565000)));
+    await app.settle(tester);
+    expect(offset(), greaterThan(300));
+    expect(tester.takeException(), isNull);
     await app.close(tester);
   });
 
@@ -146,6 +201,7 @@ void main() {
         size: size,
         textScale: scale,
         prefs: {'last_surah': 3, 'backsound': 'rain'},
+        respond: (url) => _timingsFor(200, url),
       );
 
       Future<void> check(String screen) async {
@@ -163,6 +219,7 @@ void main() {
       await check('pengaturan');
       await app.tap(tester, find.byTooltip('Putar').first);
       await app.tap(tester, find.text("Ali 'Imran").last);
+      expect(find.byType(LiveAyah), findsOneWidget);
       await check('pemutar');
       await app.tap(tester, find.byTooltip('Volume dan suara alam'));
       await check('mixer');
