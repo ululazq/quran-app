@@ -1,47 +1,56 @@
 class Ayah {
-  final int numberInSurah;
-  final String textArabic;
+  final int number;
+  final String arabic;
   final String translation;
 
-  const Ayah({
-    required this.numberInSurah,
-    required this.textArabic,
-    required this.translation,
-  });
+  const Ayah({required this.number, required this.arabic, required this.translation});
+}
 
-  factory Ayah.fromEditions(Map<String, dynamic> arabic, Map<String, dynamic> translation) {
-    return Ayah(
-      numberInSurah: arabic['numberInSurah'] ?? 0,
-      textArabic: (arabic['text'] ?? '').toString(),
-      translation: (translation['text'] ?? '').toString(),
+class SurahText {
+  /// Shown above the first ayah; null for Al-Fatihah (where it is ayah 1)
+  /// and At-Taubah (which has none).
+  final String? basmalah;
+  final List<Ayah> ayahs;
+
+  const SurahText({required this.basmalah, required this.ayahs});
+
+  factory SurahText.fromJson(int surahNumber, Map<String, dynamic> json) {
+    final arabic = (json['ar'] as List).cast<String>();
+    final translation = (json['id'] as List).cast<String>();
+    String? basmalah;
+    var first = arabic.first;
+
+    // The Tanzil source prefixes the basmalah to ayah 1 of every other surah.
+    if (surahNumber != 1 && surahNumber != 9) {
+      final words = first.split(' ');
+      basmalah = words.take(4).join(' ');
+      first = words.skip(4).join(' ');
+    }
+
+    return SurahText(
+      basmalah: basmalah,
+      ayahs: [
+        for (var i = 0; i < arabic.length; i++)
+          Ayah(number: i + 1, arabic: i == 0 ? first : arabic[i], translation: translation[i]),
+      ],
     );
   }
 }
 
-/// Exact millisecond timestamp alignment for Ayah synchronization (Quran.com & Quranify standard)
 class VerseTiming {
-  final int verseNumber;
-  final int timestampFrom; // milliseconds
-  final int timestampTo;   // milliseconds
-  final int duration;      // milliseconds
+  final int ayah;
+  final int startMs;
+  final int endMs;
 
-  const VerseTiming({
-    required this.verseNumber,
-    required this.timestampFrom,
-    required this.timestampTo,
-    required this.duration,
-  });
+  const VerseTiming(this.ayah, this.startMs, this.endMs);
+}
 
-  factory VerseTiming.fromJson(Map<String, dynamic> json) {
-    final key = (json['verse_key'] ?? json['verseKey'] ?? '').toString();
-    final parts = key.split(':');
-    final verseNum = parts.length > 1 ? int.tryParse(parts[1]) ?? 1 : 1;
-
-    return VerseTiming(
-      verseNumber: verseNum,
-      timestampFrom: (json['timestamp_from'] as num?)?.toInt() ?? 0,
-      timestampTo: (json['timestamp_to'] as num?)?.toInt() ?? 0,
-      duration: (json['duration'] as num?)?.toInt() ?? 0,
-    );
+/// The ayah being recited at [positionMs], or null before the first ayah.
+int? activeAyahAt(List<VerseTiming> timings, int positionMs) {
+  int? active;
+  for (final t in timings) {
+    if (t.startMs > positionMs) break;
+    active = t.ayah;
   }
+  return active;
 }

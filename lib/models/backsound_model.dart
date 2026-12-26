@@ -1,79 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:equatable/equatable.dart';
 
-class Backsound extends Equatable {
+class Backsound {
   final String id;
   final String name;
-  final String nameAr;
-  final String assetPath;
   final IconData icon;
-  final double defaultVolume;
 
-  const Backsound({
-    required this.id,
-    required this.name,
-    required this.nameAr,
-    required this.assetPath,
-    required this.icon,
-    this.defaultVolume = 0.3,
-  });
+  const Backsound(this.id, this.name, this.icon);
 
-  static const List<Backsound> presets = [
-    Backsound(
-      id: 'rain',
-      name: 'Hujan (Rain)',
-      nameAr: 'مطر',
-      assetPath: 'assets/audio/backsounds/rain.mp3',
-      icon: Icons.water_drop,
-    ),
-    Backsound(
-      id: 'ocean',
-      name: 'Ombak (Ocean)',
-      nameAr: 'أمواج',
-      assetPath: 'assets/audio/backsounds/ocean.mp3',
-      icon: Icons.waves,
-    ),
-    Backsound(
-      id: 'wind',
-      name: 'Angin (Wind)',
-      nameAr: 'رياح',
-      assetPath: 'assets/audio/backsounds/wind.mp3',
-      icon: Icons.air,
-    ),
-    Backsound(
-      id: 'birds',
-      name: 'Burung (Birds)',
-      nameAr: 'طيور',
-      assetPath: 'assets/audio/backsounds/birds.mp3',
-      icon: Icons.nature,
-    ),
-    Backsound(
-      id: 'night',
-      name: 'Malam (Night)',
-      nameAr: 'ليل',
-      assetPath: 'assets/audio/backsounds/night.mp3',
-      icon: Icons.nights_stay,
-    ),
-    Backsound(
-      id: 'fireplace',
-      name: 'Perapian (Fire)',
-      nameAr: 'نار',
-      assetPath: 'assets/audio/backsounds/fireplace.mp3',
-      icon: Icons.local_fire_department,
-    ),
+  /// Relative to `assets/`, as audioplayers' AssetSource expects.
+  String get assetPath => 'audio/backsounds/$id.mp3';
+
+  static const presets = [
+    Backsound('rain', 'Hujan', Icons.water_drop),
+    Backsound('ocean', 'Ombak', Icons.waves),
+    Backsound('wind', 'Angin', Icons.air),
+    Backsound('birds', 'Burung', Icons.nature),
+    Backsound('night', 'Malam', Icons.nights_stay),
+    Backsound('fireplace', 'Perapian', Icons.local_fire_department),
   ];
 
-  Backsound copyWith({double? volume, bool? isActive}) {
-    return Backsound(
-      id: id,
-      name: name,
-      nameAr: nameAr,
-      assetPath: assetPath,
-      icon: icon,
-      defaultVolume: volume ?? defaultVolume,
-    );
+  static Backsound? byId(String? id) {
+    for (final b in presets) {
+      if (b.id == id) return b;
+    }
+    return null;
   }
-
-  @override
-  List<Object?> get props => [id, name, assetPath];
 }

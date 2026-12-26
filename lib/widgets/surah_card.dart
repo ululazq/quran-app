@@ -1,167 +1,120 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../models/surah_model.dart';
+import '../services/audio_player_service.dart';
+import '../services/quran_repository.dart';
 import '../theme/app_theme.dart';
 
 class SurahCard extends StatelessWidget {
   final Surah surah;
-  final bool isSelected;
   final VoidCallback onTap;
+  final bool showFavorite;
 
-  const SurahCard({
-    super.key,
-    required this.surah,
-    required this.isSelected,
-    required this.onTap,
-  });
+  const SurahCard({super.key, required this.surah, required this.onTap, this.showFavorite = true});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? AppTheme.primaryEmerald.withValues(alpha: 0.12)
-            : AppTheme.bgCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSelected
-              ? AppTheme.primaryEmerald
-              : AppTheme.divider.withValues(alpha: 0.6),
-          width: isSelected ? 1.5 : 1,
-        ),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: AppTheme.primaryEmerald.withValues(alpha: 0.2),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
+    final isCurrent = context.select<AudioPlayerService, bool>((p) => p.currentSurah == surah);
+    final isFavorite = context.select<QuranRepository, bool>((r) => r.isFavorite(surah.number));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: Colors.transparent,
+        color: isCurrent ? const Color(0xFF17302F) : AppTheme.bgCard,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: isCurrent ? AppTheme.primaryEmerald : AppTheme.divider),
+        ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: EdgeInsets.fromLTRB(12, 8, showFavorite ? 4 : 16, 8),
             child: Row(
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppTheme.primaryEmerald
-                        : AppTheme.bgElevated,
+                    color: isCurrent ? AppTheme.primaryEmerald : AppTheme.bgElevated,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppTheme.primaryEmeraldLight
-                          : AppTheme.accentGold.withValues(alpha: 0.4),
-                      width: 1,
-                    ),
                   ),
-                  child: Center(
-                    child: Text(
-                      '${surah.number}',
-                      style: TextStyle(
-                        color: isSelected ? Colors.black : AppTheme.accentGoldLight,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
+                  width: 44,
+                  child:
+                      isCurrent
+                          ? const Icon(Icons.graphic_eq_rounded, color: Colors.black, semanticLabel: 'Sedang dipilih')
+                          : Text(
+                            '${surah.number}',
+                            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+                            style: const TextStyle(color: AppTheme.accentGoldLight, fontWeight: FontWeight.bold),
+                          ),
                 ),
-                const SizedBox(width: 14),
-
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              surah.name,
-                              style: TextStyle(
-                                color: isSelected
-                                    ? AppTheme.primaryEmeraldLight
-                                    : AppTheme.textPrimary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (isSelected) ...[
-                            const SizedBox(width: 6),
-                            const Icon(
-                              Icons.volume_up_rounded,
-                              size: 16,
-                              color: AppTheme.primaryEmerald,
-                            ),
-                          ],
-                        ],
+                      Text(
+                        surah.name,
+                        style: TextStyle(
+                          color: isCurrent ? AppTheme.primaryEmeraldLight : AppTheme.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgElevated,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              surah.revelationType.toUpperCase(),
-                              style: const TextStyle(
-                                color: AppTheme.textTertiary,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${surah.verses} Ayat',
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 2),
+                      Text(
+                        '${surah.summary} • ${surah.revelationLabel}',
+                        style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-
-                Text(
-                  surah.nameArabic,
-                  textDirection: TextDirection.rtl,
-                  style: TextStyle(
-                    color: isSelected
-                        ? AppTheme.primaryEmeraldLight
-                        : AppTheme.textPrimary.withValues(alpha: 0.9),
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 8),
+                // Decorative next to the Latin name, so it gives way to large text.
+                if (MediaQuery.textScalerOf(context).scale(10) <= 13)
+                  ExcludeSemantics(child: SurahNameArabic(surah.nameArabic, fontSize: 18)),
+                if (showFavorite)
+                  IconButton(
+                    tooltip: isFavorite ? 'Hapus dari favorit' : 'Tambah ke favorit',
+                    icon: Icon(
+                      isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                      color: isFavorite ? Colors.redAccent : AppTheme.textTertiary,
+                    ),
+                    onPressed: () => context.read<QuranRepository>().toggleFavorite(surah.number),
                   ),
-                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Surah title in the Quran font without its "سورة" prefix.
+class SurahNameArabic extends StatelessWidget {
+  final String name;
+  final double fontSize;
+  final List<Shadow>? shadows;
+
+  const SurahNameArabic(this.name, {super.key, required this.fontSize, this.shadows});
+
+  @override
+  Widget build(BuildContext context) {
+    final space = name.indexOf(' ');
+    return Text(
+      space < 0 ? name : name.substring(space + 1),
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.center,
+      locale: const Locale('ar'),
+      style: TextStyle(
+        fontFamily: AppTheme.arabicFont,
+        color: AppTheme.textPrimary,
+        fontSize: fontSize,
+        height: 1.9,
+        shadows: shadows,
       ),
     );
   }

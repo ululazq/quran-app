@@ -362,7 +362,6 @@ class _PlayerAudioHandler extends BaseAudioHandler
   bool _playing = false;
   double _speed = 1.0;
   _Seeker? _seeker;
-  AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
   AudioServiceShuffleMode _shuffleMode = AudioServiceShuffleMode.none;
   List<int> _shuffleIndices = [];
   List<int> _shuffleIndicesInv = [];
@@ -600,7 +599,6 @@ class _PlayerAudioHandler extends BaseAudioHandler
 
   int? getRelativeIndex(int offset) {
     if (currentQueue.isEmpty || index == null) return null;
-    if (_repeatMode == AudioServiceRepeatMode.one) return index;
     if (effectiveIndices.isEmpty) return null;
     if (index! >= effectiveIndicesInv.length) return null;
     final invPos = effectiveIndicesInv[index!];
@@ -684,7 +682,6 @@ class _PlayerAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
-    _repeatMode = repeatMode;
     _broadcastStateIfActive();
     (await _player).setLoopMode(SetLoopModeRequest(
         loopMode: LoopModeMessage

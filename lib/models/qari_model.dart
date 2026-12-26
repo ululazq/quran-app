@@ -1,174 +1,113 @@
 import 'package:equatable/equatable.dart';
 
+/// One reciter with the single complete mushaf recording the app plays.
 class Qari extends Equatable {
-  final String id;
+  final int id;
   final String name;
+
+  /// MP3Quran recording id; also the key of its ayah timing API.
+  final int moshafId;
+  final String moshafName;
   final String server;
-  final String? homePage;
-  final String? format;
-  final int? files;
 
   const Qari({
     required this.id,
     required this.name,
+    required this.moshafId,
+    required this.moshafName,
     required this.server,
-    this.homePage,
-    this.format,
-    this.files,
   });
 
-  // Known inactive / dead servers from MP3Quran API
-  static const Set<String> unavailableQariIds = {
-    '7', '11', '28', '35', '37', '73', '82', '85',
-    '128', '153', '154', '162', '166', '167',
-    '183', '184', '185', '187', '209', '246', '247',
-    '303', '306', '21200',
-  };
+  static const defaultQari = Qari(
+    id: 123,
+    name: 'Mishary Alafasi',
+    moshafId: 123,
+    moshafName: "Rewayat Hafs A'n Assem - Murattal",
+    server: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/',
+  );
 
-  factory Qari.fromJson(Map<String, dynamic> json) {
-    String serverUrl = '';
-    int surahTotal = 0;
+  static const popularIds = {123, 54, 51, 102, 30, 118, 112, 31, 4, 92, 5};
 
-    if (json['moshaf'] is List && (json['moshaf'] as List).isNotEmpty) {
-      final moshafList = (json['moshaf'] as List).whereType<Map<String, dynamic>>().toList();
+  bool get isHafs => _isHafs(moshafName);
 
-      // 1. Prefer complete 114 surahs Hafs/Murattal
-      Map<String, dynamic>? selectedMoshaf;
-      for (final m in moshafList) {
-        final total = m['surah_total'] is int ? m['surah_total'] as int : 0;
-        final list = (m['surah_list']?.toString() ?? '').split(',');
-        final count = total > 0 ? total : list.length;
-        final name = (m['name']?.toString() ?? '').toLowerCase();
+  String get riwayah {
+    final n = moshafName.toLowerCase();
+    if (_isHafs(moshafName)) return 'Hafs';
+    if (n.contains('warsh')) return 'Warsh';
+    if (n.contains('qalon') || n.contains('قالون')) return 'Qalun';
+    if (n.contains("al-kisa'ai")) return "Ad-Duri (Al-Kisa'i)";
+    if (n.contains('aldori') || n.contains('الدوري')) return 'Ad-Duri (Abu Amr)';
+    if (n.contains("sho'bah") || n.contains('شعبة')) return "Syu'bah";
+    if (n.contains('thakwan')) return 'Ibnu Dzakwan';
+    if (n.contains('hesham')) return 'Hisyam';
+    if (n.contains('albizi')) return 'Al-Bazzi';
+    if (n.contains('qunbol')) return 'Qunbul';
+    if (n.contains('khalaf')) return 'Khalaf';
+    if (n.contains('assosi')) return 'As-Susi';
+    if (n.contains('rowis')) return 'Ruwais & Rauh';
+    if (n.contains('jammaz')) return 'Ibnu Jammaz';
+    return 'Riwayat lain';
+  }
 
-        if (count >= 114 && (name.contains('hafs') || name.contains('murattal'))) {
-          selectedMoshaf = m;
-          surahTotal = count;
-          break;
-        }
-      }
+  String get style {
+    final n = moshafName.toLowerCase();
+    if (n.contains('mojawwad')) return 'Mujawwad';
+    if (n.contains("mo'lim")) return "Mu'allim";
+    return 'Murattal';
+  }
 
-      // 2. Secondary: Any complete 114 surahs moshaf
-      if (selectedMoshaf == null) {
-        for (final m in moshafList) {
-          final total = m['surah_total'] is int ? m['surah_total'] as int : 0;
-          final list = (m['surah_list']?.toString() ?? '').split(',');
-          final count = total > 0 ? total : list.length;
-          if (count >= 114) {
-            selectedMoshaf = m;
-            surahTotal = count;
-            break;
-          }
-        }
-      }
+  String audioUrl(int surahNumber) => '$server${surahNumber.toString().padLeft(3, '0')}.mp3';
 
-      // 3. Fallback: Moshaf with the largest available surah count
-      if (selectedMoshaf == null && moshafList.isNotEmpty) {
-        moshafList.sort((a, b) {
-          final aTotal = a['surah_total'] is int ? a['surah_total'] as int : 0;
-          final bTotal = b['surah_total'] is int ? b['surah_total'] as int : 0;
-          return bTotal.compareTo(aTotal);
-        });
-        selectedMoshaf = moshafList.first;
-        surahTotal = selectedMoshaf['surah_total'] is int ? selectedMoshaf['surah_total'] as int : 0;
-      }
+  static bool _isHafs(String name) => name.toLowerCase().contains('hafs') || name.contains('حفص');
 
-      if (selectedMoshaf != null && selectedMoshaf['server'] != null) {
-        serverUrl = selectedMoshaf['server'].toString();
-      }
+  /// Lower is better: a plain Hafs murattal matches the bundled text.
+  static int _rank(String name) {
+    final murattal = name.endsWith('Murattal');
+    if (_isHafs(name)) {
+      if (murattal) return 0;
+      return name.contains("Mo'lim") ? 2 : 1;
     }
+    return murattal ? 3 : 4;
+  }
 
-    if (serverUrl.isEmpty) {
-      serverUrl = (json['server'] ?? json['Server'] ?? '').toString();
-    }
-    if (serverUrl.isNotEmpty && !serverUrl.endsWith('/')) {
-      serverUrl = '$serverUrl/';
-    }
+  /// Returns null when the reciter has no complete recording.
+  static Qari? fromApi(Map<String, dynamic> json) {
+    final complete = [
+      for (final m in (json['moshaf'] as List? ?? const []))
+        if (((m as Map)['surah_total'] as num? ?? 0) >= 114 && (m['server'] as String? ?? '').startsWith('https://')) m,
+    ];
+    if (complete.isEmpty) return null;
 
+    var best = complete.first;
+    for (final m in complete.skip(1)) {
+      if (_rank(m['name'] as String) < _rank(best['name'] as String)) best = m;
+    }
+    final server = best['server'] as String;
     return Qari(
-      id: (json['id'] ?? json['Id'] ?? '').toString(),
-      name: (json['name'] ?? json['Name'] ?? 'Qari').toString(),
-      server: serverUrl,
-      homePage: json['homePage'] ?? json['HomePage'],
-      format: json['format'] ?? json['Format'],
-      files: surahTotal > 0 ? surahTotal : (json['files'] is int ? json['files'] : (json['Files'] is int ? json['Files'] : null)),
+      id: json['id'] as int,
+      name: (json['name'] as String).trim(),
+      moshafId: best['id'] as int,
+      moshafName: best['name'] as String,
+      server: server.endsWith('/') ? server : '$server/',
     );
   }
 
-  static const List<Qari> defaultQaris = [
-    Qari(
-      id: '1',
-      name: 'Mishary Rashid Alafasy',
-      server: 'https://server8.mp3quran.net/afs/',
-      files: 114,
-    ),
-    Qari(
-      id: '2',
-      name: 'Abdul Basit Abdul Samad',
-      server: 'https://server7.mp3quran.net/basit/',
-      files: 114,
-    ),
-    Qari(
-      id: '3',
-      name: 'Maher Al Muaiqly',
-      server: 'https://server12.mp3quran.net/maher/',
-      files: 114,
-    ),
-    Qari(
-      id: '4',
-      name: 'Saad Al Ghamdi',
-      server: 'https://server7.mp3quran.net/s_gmd/',
-      files: 114,
-    ),
-    Qari(
-      id: '5',
-      name: 'Yasser Al-Dosari',
-      server: 'https://server11.mp3quran.net/yasser/',
-      files: 114,
-    ),
-    Qari(
-      id: '6',
-      name: 'Abu Bakr Al Shatri',
-      server: 'https://server11.mp3quran.net/shatri/',
-      files: 114,
-    ),
-    Qari(
-      id: '7',
-      name: 'Mahmoud Khalil Al-Hussary',
-      server: 'https://server13.mp3quran.net/husr/',
-      files: 114,
-    ),
-    Qari(
-      id: '8',
-      name: 'Nasser Al Qatami',
-      server: 'https://server6.mp3quran.net/qtm/',
-      files: 114,
-    ),
-    Qari(
-      id: '9',
-      name: 'Saud Al-Shuraim',
-      server: 'https://server7.mp3quran.net/shur/',
-      files: 114,
-    ),
-    Qari(
-      id: '10',
-      name: 'Abdul Rahman Al-Sudais',
-      server: 'https://server11.mp3quran.net/sds/',
-      files: 114,
-    ),
-    Qari(
-      id: '76',
-      name: 'Ali Jaber',
-      server: 'https://server11.mp3quran.net/a_jbr/',
-      files: 114,
-    ),
-    Qari(
-      id: '217',
-      name: 'Bandar Balilah',
-      server: 'https://server6.mp3quran.net/balilah/',
-      files: 114,
-    ),
-  ];
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'moshafId': moshafId,
+    'moshafName': moshafName,
+    'server': server,
+  };
+
+  factory Qari.fromJson(Map<String, dynamic> json) => Qari(
+    id: json['id'] as int,
+    name: json['name'] as String,
+    moshafId: json['moshafId'] as int,
+    moshafName: json['moshafName'] as String,
+    server: json['server'] as String,
+  );
 
   @override
-  List<Object?> get props => [id, name, server];
+  List<Object?> get props => [id, moshafId, server];
 }

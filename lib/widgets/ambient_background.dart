@@ -1,173 +1,131 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-/// Dynamic looping ambient scene visualizer from Quranify.
-/// Uses official high-definition offline asset video loops (Rain, Waves, Birds, Wind, Bonfire, and Quran Background).
+/// Looping scene behind the player: a muted video when enabled, otherwise a
+/// still painted scene that costs no battery.
 class AmbientBackground extends StatefulWidget {
-  final String? activeBacksoundId;
+  final String? backsoundId;
   final bool isPlaying;
+  final bool showVideo;
 
-  const AmbientBackground({
-    super.key,
-    required this.activeBacksoundId,
-    required this.isPlaying,
-  });
+  const AmbientBackground({super.key, required this.backsoundId, required this.isPlaying, required this.showVideo});
 
   @override
   State<AmbientBackground> createState() => _AmbientBackgroundState();
 }
 
-class _AmbientBackgroundState extends State<AmbientBackground>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animController;
-  VideoPlayerController? _videoController;
-  String? _currentLoadedVideoId;
-  bool _isVideoInitialized = false;
-
-  static const Map<String, String> _assetVideoMap = {
-    'rain': 'assets/videos/rain_video.mp4',
-    'ocean': 'assets/videos/wave_video.mp4',
-    'birds': 'assets/videos/morning_birds.mp4',
-    'wind': 'assets/videos/wind_video.mp4',
-    'fireplace': 'assets/videos/bonfire_video.mp4',
-    'default': 'assets/videos/playerBackground.mp4',
+class _AmbientBackgroundState extends State<AmbientBackground> with SingleTickerProviderStateMixin {
+  static const _videos = {
+    'rain': 'rain_video',
+    'ocean': 'wave_video',
+    'birds': 'morning_birds',
+    'wind': 'wind_video',
+    'fireplace': 'bonfire_video',
   };
+  static const _defaultVideo = 'playerBackground';
+
+  late final AnimationController _scene = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  VideoPlayerController? _video;
+  String? _wantedVideo;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 6000),
-    )..repeat();
-
-    _updateVideoPlayer(widget.activeBacksoundId);
+    _update();
   }
 
   @override
   void didUpdateWidget(covariant AmbientBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.activeBacksoundId != widget.activeBacksoundId) {
-      _updateVideoPlayer(widget.activeBacksoundId);
+    _update();
+  }
+
+  void _update() {
+    final wanted = widget.showVideo ? (_videos[widget.backsoundId] ?? _defaultVideo) : null;
+    if (wanted != _wantedVideo) {
+      _wantedVideo = wanted;
+      _video?.dispose();
+      _video = null;
+      if (wanted != null) _load(wanted);
     }
-    if (_videoController != null && _isVideoInitialized) {
-      if (widget.isPlaying && !_videoController!.value.isPlaying) {
-        _videoController?.play();
-      } else if (!widget.isPlaying && _videoController!.value.isPlaying) {
-        _videoController?.pause();
-      }
+    final video = _video;
+    if (video != null && video.value.isPlaying != widget.isPlaying) {
+      widget.isPlaying ? video.play() : video.pause();
+    }
+    // The painted scene only moves while it is what the user actually sees.
+    if (widget.showVideo && widget.isPlaying && video == null) {
+      if (!_scene.isAnimating) _scene.repeat();
+    } else {
+      _scene.stop();
     }
   }
 
-  Future<void> _updateVideoPlayer(String? backsoundId) async {
-    final targetKey = (backsoundId != null && _assetVideoMap.containsKey(backsoundId))
-        ? backsoundId
-        : 'default';
-
-    if (targetKey == _currentLoadedVideoId && _videoController != null) return;
-
-    _currentLoadedVideoId = targetKey;
-    final oldController = _videoController;
-    _videoController = null;
-    if (mounted) setState(() => _isVideoInitialized = false);
-
-    if (oldController != null) {
-      try {
-        await oldController.pause();
-        await oldController.dispose();
-      } catch (_) {}
-    }
-
-    final assetPath = _assetVideoMap[targetKey];
-    if (assetPath == null) return;
-
+  Future<void> _load(String name) async {
+    final controller = VideoPlayerController.asset(
+      'assets/videos/$name.mp4',
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
     try {
-      final controller = VideoPlayerController.asset(
-        assetPath,
-        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-      );
       await controller.initialize();
       await controller.setLooping(true);
-      await controller.setVolume(0.0); // Completely muted so it never requests audio focus
-      if (widget.isPlaying) {
-        await controller.play();
-      }
-
-      if (mounted && _currentLoadedVideoId == targetKey) {
-        setState(() {
-          _videoController = controller;
-          _isVideoInitialized = true;
-        });
-        if (widget.isPlaying && !controller.value.isPlaying) {
-          controller.play();
-        }
-      } else {
-        await controller.dispose();
-      }
+      await controller.setVolume(0);
     } catch (e) {
-      debugPrint('Error loading local ambient video: $e');
+      debugPrint('Background video unavailable: $e');
+      await controller.dispose();
+      return;
     }
+    if (!mounted || _wantedVideo != name) {
+      await controller.dispose();
+      return;
+    }
+    setState(() {
+      _video = controller;
+      _update();
+    });
   }
 
   @override
   void dispose() {
-    _animController.dispose();
-    _videoController?.dispose();
+    _scene.dispose();
+    _video?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
+    final video = _video;
+    return ExcludeSemantics(
       child: RepaintBoundary(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Layer 1: Ambient Canvas Art Engine (Instant zero-delay background)
-            AnimatedBuilder(
-              animation: _animController,
-              builder: (context, child) {
-                return CustomPaint(
-                  painter: _AmbientScenePainter(
-                    progress: _animController.value,
-                    backsoundId: widget.activeBacksoundId,
-                    isPlaying: widget.isPlaying,
-                  ),
-                );
-              },
-            ),
-
-            // Layer 2: Official Quranify Looping Video Player (Full bleed & seamless cover)
-            if (_videoController != null && _isVideoInitialized)
-              AnimatedOpacity(
-                opacity: _isVideoInitialized ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 500),
-                child: SizedBox.expand(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: _videoController!.value.size.width,
-                      height: _videoController!.value.size.height,
-                      child: VideoPlayer(_videoController!),
+            if (video != null)
+              FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox.fromSize(size: video.value.size, child: VideoPlayer(video)),
+              )
+            else
+              AnimatedBuilder(
+                animation: _scene,
+                builder:
+                    (context, _) => CustomPaint(
+                      painter: _AmbientScenePainter(
+                        progress: _scene.value,
+                        backsoundId: widget.backsoundId,
+                        isPlaying: widget.isPlaying,
+                      ),
                     ),
-                  ),
-                ),
               ),
-
-            // Layer 3: Minimal Ultra-Subtle Scrim (Ensures video is vivid & crystal clear while keeping UI readable)
-            Container(
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.35),
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.15),
-                    Colors.black.withValues(alpha: 0.55),
-                  ],
-                  stops: const [0.0, 0.25, 0.75, 1.0],
+                  colors: [Color(0x73000000), Color(0x1A000000), Color(0x4D000000), Color(0xB3000000)],
+                  stops: [0, 0.25, 0.7, 1],
                 ),
               ),
             ),
@@ -183,11 +141,7 @@ class _AmbientScenePainter extends CustomPainter {
   final String? backsoundId;
   final bool isPlaying;
 
-  _AmbientScenePainter({
-    required this.progress,
-    required this.backsoundId,
-    required this.isPlaying,
-  });
+  _AmbientScenePainter({required this.progress, required this.backsoundId, required this.isPlaying});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -218,12 +172,13 @@ class _AmbientScenePainter extends CustomPainter {
 
   /// 1. Rain Scene
   void _paintRainScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF0D1B2A), Color(0xFF1B263B), Color(0xFF0F172A)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF0D1B2A), Color(0xFF1B263B), Color(0xFF0F172A)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
     final lightningPulse = (sin(progress * 2 * pi * 0.5) > 0.96) ? 0.08 : 0.0;
@@ -232,15 +187,17 @@ class _AmbientScenePainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), flashPaint);
     }
 
-    final rainPaint = Paint()
-      ..color = const Color(0xFF67E8F9).withValues(alpha: 0.35)
-      ..strokeWidth = 1.2
-      ..strokeCap = StrokeCap.round;
+    final rainPaint =
+        Paint()
+          ..color = const Color(0xFF67E8F9).withValues(alpha: 0.35)
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round;
 
-    final fastRainPaint = Paint()
-      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.55)
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
+    final fastRainPaint =
+        Paint()
+          ..color = const Color(0xFF38BDF8).withValues(alpha: 0.55)
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round;
 
     const dropCount = 45;
     for (int i = 0; i < dropCount; i++) {
@@ -250,11 +207,7 @@ class _AmbientScenePainter extends CustomPainter {
       final y = ((progress * speed + (i / dropCount)) % 1.0) * size.height;
       final length = 16.0 + (i % 4) * 6;
 
-      canvas.drawLine(
-        Offset(x, y),
-        Offset(x - 3.5, y + length),
-        rainPaint,
-      );
+      canvas.drawLine(Offset(x, y), Offset(x - 3.5, y + length), rainPaint);
     }
 
     const fgDropCount = 30;
@@ -265,16 +218,13 @@ class _AmbientScenePainter extends CustomPainter {
       final y = ((progress * speed + (i / fgDropCount)) % 1.0) * size.height;
       final length = 26.0 + (i % 3) * 10;
 
-      canvas.drawLine(
-        Offset(x, y),
-        Offset(x - 5.0, y + length),
-        fastRainPaint,
-      );
+      canvas.drawLine(Offset(x, y), Offset(x - 5.0, y + length), fastRainPaint);
     }
 
-    final ripplePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
+    final ripplePaint =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0;
 
     for (int i = 0; i < 6; i++) {
       final seed = i * 211.3;
@@ -285,38 +235,63 @@ class _AmbientScenePainter extends CustomPainter {
       final opacity = (1.0 - rippleProgress).clamp(0.0, 1.0) * 0.35;
 
       ripplePaint.color = const Color(0xFF38BDF8).withValues(alpha: opacity);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(cx, cy), width: radius * 2, height: radius * 0.8),
-        ripplePaint,
-      );
+      canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy), width: radius * 2, height: radius * 0.8), ripplePaint);
     }
   }
 
   /// 2. Ocean Scene
   void _paintOceanScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF031926), Color(0xFF064E3B), Color(0xFF0C4A6E)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF031926), Color(0xFF064E3B), Color(0xFF0C4A6E)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    final wavePaint1 = Paint()
-      ..color = const Color(0xFF0284C7).withValues(alpha: 0.35)
-      ..style = PaintingStyle.fill;
+    final wavePaint1 =
+        Paint()
+          ..color = const Color(0xFF0284C7).withValues(alpha: 0.35)
+          ..style = PaintingStyle.fill;
 
-    final wavePaint2 = Paint()
-      ..color = const Color(0xFF06B6D4).withValues(alpha: 0.25)
-      ..style = PaintingStyle.fill;
+    final wavePaint2 =
+        Paint()
+          ..color = const Color(0xFF06B6D4).withValues(alpha: 0.25)
+          ..style = PaintingStyle.fill;
 
-    final wavePaint3 = Paint()
-      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.18)
-      ..style = PaintingStyle.fill;
+    final wavePaint3 =
+        Paint()
+          ..color = const Color(0xFF38BDF8).withValues(alpha: 0.18)
+          ..style = PaintingStyle.fill;
 
-    _drawSineWave(canvas, size, wavePaint1, heightOffset: size.height * 0.68, amplitude: 22, freq: 1.2, speedOffset: progress * 2 * pi);
-    _drawSineWave(canvas, size, wavePaint2, heightOffset: size.height * 0.76, amplitude: 16, freq: 1.8, speedOffset: -progress * 2 * pi * 1.3);
-    _drawSineWave(canvas, size, wavePaint3, heightOffset: size.height * 0.84, amplitude: 12, freq: 2.4, speedOffset: progress * 2 * pi * 0.8);
+    _drawSineWave(
+      canvas,
+      size,
+      wavePaint1,
+      heightOffset: size.height * 0.68,
+      amplitude: 22,
+      freq: 1.2,
+      speedOffset: progress * 2 * pi,
+    );
+    _drawSineWave(
+      canvas,
+      size,
+      wavePaint2,
+      heightOffset: size.height * 0.76,
+      amplitude: 16,
+      freq: 1.8,
+      speedOffset: -progress * 2 * pi * 1.3,
+    );
+    _drawSineWave(
+      canvas,
+      size,
+      wavePaint3,
+      heightOffset: size.height * 0.84,
+      amplitude: 12,
+      freq: 2.4,
+      speedOffset: progress * 2 * pi * 0.8,
+    );
 
     final sparklePaint = Paint()..style = PaintingStyle.fill;
     for (int i = 0; i < 20; i++) {
@@ -328,7 +303,10 @@ class _AmbientScenePainter extends CustomPainter {
     }
   }
 
-  void _drawSineWave(Canvas canvas, Size size, Paint paint, {
+  void _drawSineWave(
+    Canvas canvas,
+    Size size,
+    Paint paint, {
     required double heightOffset,
     required double amplitude,
     required double freq,
@@ -350,31 +328,34 @@ class _AmbientScenePainter extends CustomPainter {
 
   /// 3. Forest & Birds Scene
   void _paintForestScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF052E16), Color(0xFF064E3B), Color(0xFF065F46)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF052E16), Color(0xFF064E3B), Color(0xFF065F46)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    final rayPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          const Color(0xFFA7F3D0).withValues(alpha: 0.12),
-          const Color(0xFF10B981).withValues(alpha: 0.04),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final rayPaint =
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFFA7F3D0).withValues(alpha: 0.12),
+              const Color(0xFF10B981).withValues(alpha: 0.04),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
-    final rayPath = Path()
-      ..moveTo(size.width * 0.2, 0)
-      ..lineTo(size.width * 0.6, 0)
-      ..lineTo(size.width, size.height * 0.8)
-      ..lineTo(size.width * 0.4, size.height * 0.8)
-      ..close();
+    final rayPath =
+        Path()
+          ..moveTo(size.width * 0.2, 0)
+          ..lineTo(size.width * 0.6, 0)
+          ..lineTo(size.width, size.height * 0.8)
+          ..lineTo(size.width * 0.4, size.height * 0.8)
+          ..close();
     canvas.drawPath(rayPath, rayPaint);
 
     final leafPaint = Paint()..style = PaintingStyle.fill;
@@ -388,22 +369,20 @@ class _AmbientScenePainter extends CustomPainter {
       canvas.save();
       canvas.translate(x, y);
       canvas.rotate(progress * 2 * pi + i);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 6 + scale * 6, height: 3 + scale * 3),
-        leafPaint,
-      );
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 6 + scale * 6, height: 3 + scale * 3), leafPaint);
       canvas.restore();
     }
   }
 
   /// 4. Night Scene
   void _paintNightScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF030712), Color(0xFF0B0F19), Color(0xFF1E1B4B)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF030712), Color(0xFF0B0F19), Color(0xFF1E1B4B)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
     final starPaint = Paint()..style = PaintingStyle.fill;
@@ -413,8 +392,7 @@ class _AmbientScenePainter extends CustomPainter {
       final twinkle = (sin(progress * (3 + (i % 5)) * pi + i * 2) + 1) / 2;
       final radius = 0.8 + (i % 3) * 0.6;
 
-      starPaint.color = (i % 4 == 0 ? const Color(0xFFA5B4FC) : Colors.white)
-          .withValues(alpha: 0.2 + twinkle * 0.65);
+      starPaint.color = (i % 4 == 0 ? const Color(0xFFA5B4FC) : Colors.white).withValues(alpha: 0.2 + twinkle * 0.65);
       canvas.drawCircle(Offset(sx, sy), radius, starPaint);
     }
 
@@ -429,12 +407,13 @@ class _AmbientScenePainter extends CustomPainter {
       final curX = startX + (endX - startX) * mProg;
       final curY = startY + (endY - startY) * mProg;
 
-      final meteorPaint = Paint()
-        ..shader = LinearGradient(
-          colors: [Colors.white.withValues(alpha: 1.0 - mProg), Colors.transparent],
-        ).createShader(Rect.fromPoints(Offset(curX, curY), Offset(curX + 40, curY - 20)))
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round;
+      final meteorPaint =
+          Paint()
+            ..shader = LinearGradient(
+              colors: [Colors.white.withValues(alpha: 1.0 - mProg), Colors.transparent],
+            ).createShader(Rect.fromPoints(Offset(curX, curY), Offset(curX + 40, curY - 20)))
+            ..strokeWidth = 2.0
+            ..strokeCap = StrokeCap.round;
 
       canvas.drawLine(Offset(curX, curY), Offset(curX + 35, curY - 18), meteorPaint);
     }
@@ -455,18 +434,20 @@ class _AmbientScenePainter extends CustomPainter {
 
   /// 5. Wind Scene
   void _paintWindScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF0F172A), Color(0xFF064E3B), Color(0xFF042F2E)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0F172A), Color(0xFF064E3B), Color(0xFF042F2E)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    final windPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
+    final windPaint =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round;
 
     for (int i = 0; i < 6; i++) {
       final yBase = size.height * 0.2 + (i * size.height * 0.12);
@@ -492,25 +473,27 @@ class _AmbientScenePainter extends CustomPainter {
 
   /// 6. Fireplace Scene
   void _paintFireplaceScene(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF180A04), Color(0xFF2D0E02), Color(0xFF451A03)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF180A04), Color(0xFF2D0E02), Color(0xFF451A03)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
     final firePulse = (sin(progress * 8 * pi) + cos(progress * 14 * pi) + 2) / 4;
-    final radialPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(0, 0.95),
-        radius: 0.85 + firePulse * 0.15,
-        colors: [
-          const Color(0xFFF97316).withValues(alpha: 0.25 + firePulse * 0.15),
-          const Color(0xFFEA580C).withValues(alpha: 0.10),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final radialPaint =
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0, 0.95),
+            radius: 0.85 + firePulse * 0.15,
+            colors: [
+              const Color(0xFFF97316).withValues(alpha: 0.25 + firePulse * 0.15),
+              const Color(0xFFEA580C).withValues(alpha: 0.10),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), radialPaint);
 
     final emberPaint = Paint()..style = PaintingStyle.fill;
@@ -523,34 +506,37 @@ class _AmbientScenePainter extends CustomPainter {
       final x = (sin(seed) * 0.35 + 0.5) * size.width + sway;
       final sizeScale = (1.0 - rawY).clamp(0.2, 1.0);
 
-      emberPaint.color = (i % 3 == 0 ? const Color(0xFFFBBF24) : const Color(0xFFFB923C))
-          .withValues(alpha: (rawY * 0.7).clamp(0.0, 0.8));
+      emberPaint.color = (i % 3 == 0 ? const Color(0xFFFBBF24) : const Color(0xFFFB923C)).withValues(
+        alpha: (rawY * 0.7).clamp(0.0, 0.8),
+      );
       canvas.drawCircle(Offset(x, y), 1.5 + sizeScale * 2.0, emberPaint);
     }
   }
 
   /// 7. Default Quran Emerald Aura
   void _paintDefaultQuranAura(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF090D16), Color(0xFF064E3B), Color(0xFF0F172A)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF090D16), Color(0xFF064E3B), Color(0xFF0F172A)],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
     final center = Offset(size.width * 0.5, size.height * 0.32);
 
-    final auraPaint = Paint()
-      ..shader = RadialGradient(
-        center: Alignment.center,
-        radius: 0.7,
-        colors: [
-          const Color(0xFF10B981).withValues(alpha: isPlaying ? 0.22 : 0.08),
-          const Color(0xFF059669).withValues(alpha: isPlaying ? 0.10 : 0.03),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: size.width * 0.55));
+    final auraPaint =
+        Paint()
+          ..shader = RadialGradient(
+            center: Alignment.center,
+            radius: 0.7,
+            colors: [
+              const Color(0xFF10B981).withValues(alpha: isPlaying ? 0.22 : 0.08),
+              const Color(0xFF059669).withValues(alpha: isPlaying ? 0.10 : 0.03),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: size.width * 0.55));
     canvas.drawCircle(center, size.width * 0.55, auraPaint);
 
     final particlePaint = Paint()..style = PaintingStyle.fill;
