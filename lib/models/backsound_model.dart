@@ -17,6 +17,11 @@ class Backsound {
     Backsound('birds', 'Burung', Icons.nature),
     Backsound('night', 'Malam', Icons.nights_stay),
     Backsound('fireplace', 'Perapian', Icons.local_fire_department),
+    Backsound('river', 'Sungai', Icons.water),
+    Backsound('waterfall', 'Air terjun', Icons.landscape),
+    Backsound('tent', 'Tenda', Icons.holiday_village),
+    Backsound('pond', 'Katak', Icons.grass),
+    Backsound('noise', 'Derau', Icons.graphic_eq),
   ];
 
   static Backsound? byId(String? id) {

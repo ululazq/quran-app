@@ -62,6 +62,9 @@ class LiveAyah extends StatelessWidget {
                   child: AnimatedSwitcher(
                     duration:
                         MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+                    // One after the other: two overlapping Arabic texts are unreadable.
+                    switchInCurve: const Interval(0.5, 1),
+                    switchOutCurve: const Interval(0.5, 1),
                     child: _AyahPanel(
                       key: ValueKey(number),
                       arabic: ayah?.arabic ?? text.basmalah ?? text.ayahs.first.arabic,

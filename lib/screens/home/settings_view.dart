@@ -62,6 +62,7 @@ class SettingsView extends StatelessWidget {
                     'Terjemahan: Kementerian Agama RI, melalui AlQuran.cloud\n'
                     'Nama dan arti surah: equran.id\n'
                     'Audio dan waktu ayat: MP3Quran.net\n'
+                    'Suara sungai, air terjun, tenda, dan katak: BigSoundBank (CC0)\n'
                     'Font: Amiri Quran (SIL OFL 1.1)',
                     style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, height: 1.6),
                   ),

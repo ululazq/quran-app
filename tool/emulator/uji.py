@@ -247,7 +247,7 @@ def tampilan():
     launch()
     open_surah("Al-Mulk"); playing("Al-Mulk"); time.sleep(3); shot("01-pemutar"); dump("pemutar")
     icon("Volume dan suara alam"); time.sleep(1); shot("02-mixer"); dump("mixer")
-    for i, s in enumerate(("Hujan", "Ombak", "Angin", "Burung", "Malam", "Perapian")):
+    for i, s in enumerate(("Hujan", "Ombak", "Angin", "Burung", "Malam", "Perapian", "Sungai", "Air terjun", "Tenda", "Katak", "Derau")):
         if find(s, tries=2) is None: icon("Volume dan suara alam")
         tap(s, clickable=True); back(); time.sleep(4); shot(f"03-{s}")
         icon("Volume dan suara alam")
@@ -358,7 +358,7 @@ def ayat():
         shot(f"00-ayat-{k}-langsung")
     dump("langsung")
     icon("Teks ayat"); time.sleep(3); shot("01-teks"); dump("teks")
-    check("teks ayat tampil", find("Ayat 1"))
+    check("teks ayat tampil", find("Ayat 3"))
     shot("02-teks-mengikuti")
     target = next((n for n in reversed(nodes()) if re.search(r"\bAyat ([4567])\b", label(n)) and n.get("clickable") == "true"), None)
     if check("ayat bisa diketuk", target is not None):
@@ -408,7 +408,8 @@ def luring():
 
 
 DURATION = {"Hujan": ("rain", 98.9), "Ombak": ("ocean", 96.7), "Angin": ("wind", 71.4), "Burung": ("birds", 113.1),
-            "Malam": ("night", 170.5), "Perapian": ("fireplace", 123.4)}
+            "Malam": ("night", 170.5), "Perapian": ("fireplace", 123.4),
+            "Sungai": ("river", 62), "Air terjun": ("waterfall", 42), "Tenda": ("tent", 120), "Katak": ("pond", 92), "Derau": ("noise", 40)}
 
 
 def suara(names, screen_off):
@@ -492,7 +493,8 @@ atexit.register(lambda: open("hasil/logcat.txt", "w", encoding="utf8").write(adb
 try:
     {"dasar": dasar, "tampilan": tampilan, "putar": putar, "latar": latar, "ayat": ayat, "luring": luring, "timer": timer,
      "suara1": lambda: suara(["Hujan", "Ombak"], False), "suara2": lambda: suara(["Angin", "Burung"], True),
-     "suara3": lambda: suara(["Malam", "Perapian"], True)}[PART]()
+     "suara3": lambda: suara(["Malam", "Perapian"], True),
+     "suara4": lambda: suara(["Sungai", "Air terjun", "Derau"], True), "suara5": lambda: suara(["Tenda", "Katak"], True)}[PART]()
 except Exception as e:
     import traceback; traceback.print_exc()
     check(f"skrip selesai ({type(e).__name__})", False)

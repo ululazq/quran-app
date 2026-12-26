@@ -7,7 +7,8 @@ Pemutar murattal Al-Quran untuk Android, dibuat dengan Flutter.
 - 114 surah dari 170+ qari MP3Quran, lengkap dengan keterangan riwayatnya
 - Teks Arab dan terjemahan Indonesia yang bisa dibaca tanpa internet
 - Penanda ayat mengikuti bacaan (qari riwayat Hafs yang datanya tersedia)
-- Suara alam sebagai latar: hujan, ombak, angin, burung, malam, perapian
+- Suara alam sebagai latar: hujan, ombak, angin, burung, malam, perapian,
+  sungai, air terjun, tenda, katak, derau
 - Ulangi, acak, sleep timer, favorit, dan melanjutkan bacaan terakhir
 - Tetap berputar di latar belakang dengan kontrol di notifikasi
 
@@ -38,6 +39,7 @@ Cara membuat APK rilis ada di [BUILD_APK.md](BUILD_APK.md).
 - Terjemahan: Kementerian Agama RI, melalui AlQuran.cloud
 - Nama dan arti surah: [equran.id](https://equran.id)
 - Audio dan waktu ayat: [MP3Quran](https://mp3quran.net)
+- Suara sungai, air terjun, tenda, dan katak: [BigSoundBank](https://bigsoundbank.com) oleh Joseph Sardin (CC0)
 - Font: [Amiri Quran](https://github.com/aliftype/amiri), SIL OFL 1.1
 
 ## Lisensi

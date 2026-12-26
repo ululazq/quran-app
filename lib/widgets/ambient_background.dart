@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import 'ambient_scenes.dart';
+
 /// Looping scene behind the player: a muted video when enabled, otherwise a
 /// still painted scene that costs no battery.
 class AmbientBackground extends StatefulWidget {
@@ -43,7 +45,8 @@ class _AmbientBackgroundState extends State<AmbientBackground> with SingleTicker
   }
 
   void _update() {
-    final wanted = widget.showVideo ? (_videos[widget.backsoundId] ?? _defaultVideo) : null;
+    final painted = ambientScenes.containsKey(widget.backsoundId);
+    final wanted = widget.showVideo && !painted ? (_videos[widget.backsoundId] ?? _defaultVideo) : null;
     if (wanted != _wantedVideo) {
       _wantedVideo = wanted;
       _video?.dispose();
@@ -145,6 +148,8 @@ class _AmbientScenePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final scene = ambientScenes[backsoundId];
+    if (scene != null) return scene(canvas, size, progress);
     switch (backsoundId) {
       case 'rain':
         _paintRainScene(canvas, size);
