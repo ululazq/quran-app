@@ -385,7 +385,7 @@ def luring():
     s = wait(lambda s: s[0] != 3, 420); print("putus di tengah:", s, session()); time.sleep(5); shot("04-putus-di-tengah")
     if s:
         # The media session keeps the position of its last event, so read the screen.
-        shown = next(l for n in nodes() for l in label(n).split("\n") if re.fullmatch(r"\d\d:\d\d", l))
+        shown = max(l for n in nodes() for l in label(n).split("\n") if re.fullmatch(r"\d\d:\d\d", l))
         kept = int(shown[:2]) * 60 + int(shown[3:])
         err = find("Audio gagal dimuat", tries=60)
         check("putus di tengah memberi pesan", err); shot("05-pesan-putus")
@@ -402,7 +402,6 @@ DURATION = {"Hujan": ("rain", 98.9), "Ombak": ("ocean", 96.7), "Angin": ("wind",
 
 def suara(names, screen_off):
     """Recitation muted, so the recording holds only the ambient loop."""
-    print(sh("cmd media_session volume --stream 3 --set 15").strip()[-60:])
     launch()
     open_surah("Al-Baqarah"); playing("Al-Baqarah")
     icon("Volume dan suara alam"); time.sleep(1)
@@ -412,6 +411,8 @@ def suara(names, screen_off):
     sh(f"input swipe {(a[0] + a[2]) // 2} {y} 60 {y} 800"); time.sleep(1); shot("01-volume")
     check("volume tilawah 0%", find("0%", exact=True))
     with Recorder() as r:
+        # Android keeps a volume per output, so set it once the recorder is the output.
+        print("volume:", sh("cmd media_session volume --stream 3 --set 15").strip()[-90:])
         marks = []
         for name in names:
             if screen_off and marks:
@@ -435,14 +436,20 @@ def suara(names, screen_off):
         src = levels(f"assets/audio/backsounds/{file}.m4a")
         part = db[int((t + 8) * 4):int((t + hold - 6) * 4)]
         if not check(f"{name}: rekaman ada isinya", len(part) > hold * 3): continue
-        # Ambient volume is 50%, i.e. about 6 dB down; anything 15 dB below the quietest moment is a gap.
-        floor = min(src) - 6 - 15
+        # Lay the recording over the repeating source; a gap at a loop seam is a dip the source lacks.
+        period = int((length - 2) * 4)  # 2 s crossfade
+        def diffs(shift): return [v - src[(i + shift) % period] for i, v in enumerate(part)]
+        def spread(shift):
+            d = sorted(diffs(shift)); return sum(abs(v - d[len(d) // 2]) for v in d)
+        d = diffs(min(range(period), key=spread))
+        level = sorted(d)[len(d) // 2]
         gap = longest = 0
-        for v in part:
-            gap = gap + 1 if v < max(floor, -80) else 0
+        for v in d:
+            gap = gap + 1 if v < level - 10 else 0
             longest = max(longest, gap)
         check(f"{name}: bersambung tanpa putus selama {hold:.0f} detik (dua putaran)", longest <= 1,
-              f"terpelan {min(part):.0f} dB, median {sorted(part)[len(part) // 2]:.0f} dB, sumber {min(src):.0f}/{sorted(src)[len(src) // 2]:.0f} dB, hening terlama {longest * .25:.2f} dtk")
+              f"{level:.1f} dB dari sumber, terburuk {min(d):.1f}, putus terlama {longest * .25:.2f} dtk")
+        check(f"{name}: kenyaringan sesuai slider 50%", -10 < level < -3, f"{level:.1f} dB")
 
 
 def timer():
