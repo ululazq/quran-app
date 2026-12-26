@@ -21,6 +21,7 @@ def shot(name):
 
 
 def check(name, ok, info=""):
+    if isinstance(ok, ET.Element): ok = True  # an element without children is falsy
     results.append((bool(ok), name))
     print(("LULUS " if ok else "GAGAL ") + name + (f"  [{info}]" if info != "" else ""), flush=True)
     if not ok:
@@ -30,16 +31,22 @@ def check(name, ok, info=""):
 
 # --- screen -----------------------------------------------------------------
 
+_device = None
+
+
 def nodes():
+    """`uiautomator dump` waits for a still screen, which a playing player never gives."""
+    global _device
     for _ in range(5):
-        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
-        x = adb("exec-out", "cat", "/sdcard/u.xml")
         try:
-            found = [n for n in ET.fromstring(x[x.index("<?xml"):]).iter("node")]
-            if len(found) > 6:
-                return found
-        except (ValueError, ET.ParseError):
-            pass
+            if _device is None:
+                import uiautomator2
+                _device = uiautomator2.connect()
+                _device.jsonrpc.setConfigurator({"waitForIdleTimeout": 0})
+            found = list(ET.fromstring(_device.dump_hierarchy()).iter("node"))
+            if len(found) > 6: return found
+        except Exception as e:
+            print("baca layar diulang:", type(e).__name__, str(e)[:120]); _device = None
         time.sleep(1)
     return []
 
@@ -82,30 +89,19 @@ def dump(name):
             f.write(f"{n.get('class')} klik={n.get('clickable')} {n.get('bounds')} {label(n)!r}\n")
 
 
-def icon_rows():
-    """Unlabelled buttons by row: uiautomator leaves out the tooltips Flutter sets."""
-    rows = []
-    for n in sorted((n for n in nodes() if n.get("clickable") == "true"), key=lambda n: center(n)[1]):
-        if rows and abs(center(rows[-1][0])[1] - center(n)[1]) < 40: rows[-1].append(n)
-        else: rows.append([n])
-    return [sorted(r, key=lambda n: center(n)[0]) for r in rows]
-
-
-# Fixed order of the icon buttons, checked against PlayerScreen.
-TOP = ["Tutup pemutar", "Teks ayat", "Daftar surah", "Volume dan suara alam"]
-CONTROLS = ["Acak", "Surah sebelumnya", "Putar", "Surah berikutnya", "Ulangi"]
+ICONS = {
+    "Putar": ["Putar", "Jeda"],
+    "Teks ayat": ["Buka teks ayat", "Tutup teks ayat"],
+    "Ulangi": ["Ulangi semua surah", "Ulangi surah ini", "Ulangi: mati"],
+}
 
 
 def icon(name):
-    for _ in range(4):
-        rows = icon_rows()
-        if name in TOP:
-            for r in rows:
-                if len(r) == 4 and center(r[0])[1] < 400: return tap_node(r[TOP.index(name)])
-        else:
-            for r in reversed(rows):
-                if len(r) == 5: return tap_node(r[CONTROLS.index(name)])
-        time.sleep(1)
+    wanted = ICONS.get(name, [name])
+    for _ in range(5):
+        for n in nodes():
+            if n.get("clickable") == "true" and any(w in label(n).split("\n") for w in wanted): return tap_node(n)
+        time.sleep(.7)
     dump(f"ikon-{name}")
     check(f"ikon '{name}' ditemukan", False)
 
@@ -233,8 +229,7 @@ def dasar():
     n = find("Al-Ikhlas")
     check("pencarian menemukan Al-Ikhlas", n is not None)
     check("pencarian menyaring surah lain", find("Al-Fatihah", tries=1) is None)
-    hearts = [r for r in icon_rows() if len(r) >= 2 and "Al-Ikhlas" in label(r[0])]
-    if check("ikon favorit ada", hearts): tap_node(hearts[0][-1])
+    icon("Tambah ke favorit")
     tap("Favorit"); shot("04-favorit")
     check("favorit tersimpan", find("Al-Ikhlas"))
     restart()
@@ -259,7 +254,7 @@ def tampilan():
     icon("Daftar surah"); time.sleep(1); shot("04-daftar"); back()
     icon("Teks ayat"); time.sleep(2); shot("05-ayat")
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(4); shot("06-lanskap-ayat")
-    icon("Teks ayat"); shot("07-lanskap-pemutar"); back(); time.sleep(1); shot("08-lanskap-beranda")
+    icon("Teks ayat"); shot("07-lanskap-pemutar"); back(); hide_keyboard(); time.sleep(1); shot("08-lanskap-beranda")
     check("tetap main setelah layar diputar", session()[0] == 3, session())
     sh("settings put system user_rotation 0"); time.sleep(3)
     sh("settings put system font_scale 2.0"); time.sleep(4); shot("09-huruf-besar")
@@ -294,7 +289,9 @@ def putar():
     time.sleep(3); s = session(); shot("05-selesai")
     check("ulangi mati: berhenti di akhir An-Nas", s[0] != 3 and s[2] == "An-Nas", s)
     icon("Putar"); playing("An-Nas", name="bisa diputar lagi setelah selesai")
-    back()
+    back(); time.sleep(1); shot("05b-pemutar-ditutup")
+    check("keyboard tidak muncul lagi setelah pemutar ditutup", "mInputShown=true" not in sh("dumpsys input_method"))
+    hide_keyboard()
     tap("Qari", exact=True); time.sleep(1)
     cards = [n for n in nodes() if "Hafs" in label(n) and "Mishary" not in label(n)]
     if check("ada qari lain", cards):
@@ -337,7 +334,7 @@ def latar():
     now = session()[2]
     launch(); shot("03-kembali")
     check("layar app sesuai surah yang main", find(now), now)
-    back(); tap("Pengaturan"); tap("Putar di latar belakang"); shot("04-latar-mati")
+    back(); hide_keyboard(); tap("Pengaturan"); tap("Putar di latar belakang"); shot("04-latar-mati")
     sh("input keyevent 3"); time.sleep(3)
     check("berhenti di latar bila pengaturannya dimatikan", session()[0] != 3, session())
 
@@ -364,11 +361,7 @@ def ayat():
     before = session()[1]
     restart(); shot("06-buka-lagi")
     check("surah terakhir diingat", find("Al-Mulk"))
-    rows = [r for r in icon_rows() if len(r) >= 3]
-    mini = next((r for r in rows if "Al-Mulk" in label(r[0]) and len(r) == 4), None)
-    if mini: tap_node(mini[2])
-    else:
-        dump("mini"); tap("Al-Mulk", clickable=True); icon("Putar")
+    icon("Putar")
     s = wait(lambda s: s[0] == 3, 40); time.sleep(2); s = session()
     check("lanjut dari posisi terakhir", s[0] == 3 and before - 15 < s[1] < before + 20, f"sebelum {before:.0f}, sesudah {s[1]:.0f}")
 
@@ -383,9 +376,9 @@ def luring():
     icon("Teks ayat"); time.sleep(2); shot("02-teks-luring")
     check("teks ayat terbaca tanpa internet", find("Ayat 1"))
     net(True)
-    tap("Coba lagi"); playing("Al-Ikhlas", name="Coba lagi berhasil setelah online"); shot("03-pulih")
+    tap("Coba lagi", exact=True); playing("Al-Ikhlas", name="Coba lagi berhasil setelah online"); shot("03-pulih")
     check("pesan gagal hilang", find("Audio gagal dimuat", tries=1) is None)
-    back()
+    back(); hide_keyboard()
     open_surah("Al-Baqarah"); playing("Al-Baqarah"); time.sleep(10)
     net(False)
     s = wait(lambda s: s[0] != 3, 420); print("putus di tengah:", s, session()); time.sleep(5); shot("04-putus-di-tengah")
@@ -393,7 +386,7 @@ def luring():
         kept = session()[1]
         err = find("Audio gagal dimuat", tries=60)
         check("putus di tengah memberi pesan", err); shot("05-pesan-putus")
-        net(True); tap("Coba lagi")
+        net(True); tap("Coba lagi", exact=True)
         s = wait(lambda s: s[0] == 3 and s[2] == "Al-Baqarah", 45); time.sleep(2); s = session()
         check("lanjut dari posisi putus", s[0] == 3 and abs(s[1] - kept) < 20, f"{kept:.0f} -> {s[1]:.0f}")
     else:
@@ -449,7 +442,7 @@ def suara(names, screen_off):
 
 def timer():
     launch()
-    open_surah("Al-Baqarah"); playing("Al-Baqarah"); back()
+    open_surah("Al-Baqarah"); playing("Al-Baqarah"); back(); hide_keyboard()
     tap("Pengaturan"); tap("Sleep timer"); tap("15 menit"); t = time.time(); shot("01-timer")
     tap("Selesai"); shot("02-aktif")
     check("sisa waktu tampil", find("Berhenti dalam"))
