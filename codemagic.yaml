@@ -1,37 +1,24 @@
 workflows:
   android-release:
-    name: Android Release APK
+    name: Android release
     max_build_duration: 60
-    instance_type: mac_mini_m1
     environment:
+      flutter: 3.47.5
       groups:
-        - keystore_credentials # Store signing keys here
-      vars:
-        PACKAGE_NAME: "com.example.quran_app"
-        BUILD_NUMBER: 1
-      flutter: "3.27.0"
-      xcode: latest
-    platform: android
+        # SIGNING_KEY_BASE64 and SIGNING_KEY_PASSWORD
+        - keystore_credentials
     scripts:
-      - name: Setup Android SDK
+      - name: Test
         script: |
-          sudo gem install bundler
-          bundle install
-      - name: Build Android APK
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build
         script: |
-          # Remove iOS folder to prevent iOS build attempts
-          rm -rf ios
-          flutter packages pub get
-          flutter build appbundle --release --no-tree-shake-icons --android-skip-build-dependency-validation
+          echo "$SIGNING_KEY_BASE64" | base64 -d > "$HOME/release.p12"
+          export SIGNING_KEY_FILE="$HOME/release.p12"
+          flutter build appbundle --release
+          flutter build apk --release --split-per-abi
     artifacts:
-      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/flutter-apk/*-release.apk
       - build/app/outputs/bundle/release/*.aab
-    publishing:
-      email:
-        recipients:
-          - user@example.com
-      scripts:
-        - name: Upload to Firebase App Distribution
-          script: |
-            # Add Firebase upload script if needed
-            echo "APK built successfully"

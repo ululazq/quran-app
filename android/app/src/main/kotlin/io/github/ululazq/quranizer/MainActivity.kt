@@ -1,4 +1,4 @@
-package com.example.quran_app
+package io.github.ululazq.quranizer
 
 import com.ryanheise.audioservice.AudioServiceActivity
 

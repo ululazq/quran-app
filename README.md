@@ -1,78 +1,46 @@
-# Quran App – Spotify-like Quran Murattal Player
+# Quranizer
 
-Aplikasi Flutter untuk mendengarkan murattal Quran dengan backsound alam (hujan, burung, angin, dll) seperti Spotify.
+Pemutar murattal Al-Quran untuk Android, dibuat dengan Flutter.
 
 ## Fitur
 
-- Pilih Qari (pembaca Quran) dari API MP3Quran
-- Daftar 114 surah dengan info lengkap
-- Backsound alam (rain, ocean, wind, birds, night, fireplace) – bisa dikombinasikan
-- Player screen dengan kontrol play/pause, seek, forward/backward
-- Dark theme Spotify-style
-- Multi-tab interface (Surah, Qari, Backsound)
-- Background audio playback dengan just_audio
-- Online audio streaming
+- 114 surah dari 170+ qari MP3Quran, lengkap dengan keterangan riwayatnya
+- Teks Arab dan terjemahan Indonesia yang bisa dibaca tanpa internet
+- Penanda ayat mengikuti bacaan (qari riwayat Hafs yang datanya tersedia)
+- Suara alam sebagai latar: hujan, ombak, angin, burung, malam, perapian
+- Ulangi, acak, sleep timer, favorit, dan melanjutkan bacaan terakhir
+- Tetap berputar di latar belakang dengan kontrol di notifikasi
 
-## Teknologi
+Audio diputar secara online dan membutuhkan koneksi internet.
 
-- Flutter 3.x
-- Dart
-- Provider (state management)
-- just_audio (audio playback)
-- http (API client)
-- Material Design 3
-
-## API yang Digunakan
-
-- Surah data: https://api.alquran.cloud/v1
-- Qari list: https://mp3quran.net/api/v3/reciters
-- Audio files: server MP3Quran
-- Backsound audio: SoundJay (public domain)
-
-## Build APK
-
-### Dengan Flutter CLI
+## Menjalankan
 
 ```bash
-flutter build apk --release
+flutter pub get
+flutter run
 ```
 
-### Dengan Codemagic CI/CD
+Pengujian: `flutter analyze` dan `flutter test`.
+Cara membuat APK rilis ada di [BUILD_APK.md](BUILD_APK.md).
 
-Repo ini sudah include `codemagic.yaml` untuk build otomatis di Codemagic.
+## Struktur
 
-## Screenshots
+| Folder | Isi |
+|---|---|
+| `lib/services` | Pemutar audio, mixer suara alam, data Quran |
+| `lib/screens`, `lib/widgets` | Tampilan |
+| `assets/data` | Teks Quran, daftar surah dan qari (dibuat oleh `tool/build_data.mjs`) |
+| `packages/just_audio_background` | Fork plugin notifikasi: tanpa tombol stop, next/previous selalu tersedia |
 
-![Home Screen](screenshots/home.png)
-![Player Screen](screenshots/player.png)
+## Sumber data
 
-## Instalasi
-
-1. Clone repo:
-   ```bash
-   git clone https://github.com/ululazq/quran-app.git
-   cd quran-app
-   ```
-
-2. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-
-3. Run di emulator/device:
-   ```bash
-   flutter run
-   ```
-
-4. Build APK:
-   ```bash
-   flutter build apk --release
-   ```
-
-## Kontribusi
-
-Pull request welcome. Pastikan format code mengikuti pedoman Flutter.
+- Teks Al-Quran: [Tanzil Project](https://tanzil.net), melalui [AlQuran.cloud](https://alquran.cloud)
+- Terjemahan: Kementerian Agama RI, melalui AlQuran.cloud
+- Nama dan arti surah: [equran.id](https://equran.id)
+- Audio dan waktu ayat: [MP3Quran](https://mp3quran.net)
+- Font: [Amiri Quran](https://github.com/aliftype/amiri), SIL OFL 1.1
 
 ## Lisensi
 
-MIT
+Kode: [MIT](LICENSE). Teks Al-Quran, terjemahan, rekaman, video, dan suara alam
+tetap mengikuti ketentuan pemiliknya masing-masing.

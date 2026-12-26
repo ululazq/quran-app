@@ -1,93 +1,36 @@
-# Build APK for Quran App
+# Membuat APK rilis
 
-## Prerequisites
+## Lewat GitHub Actions
 
-1. Install Flutter SDK (https://flutter.dev/docs/get-started/install)
-2. Install Android Studio + Android SDK (API level >= 21)
-3. Set environment variables:
-   - `ANDROID_HOME` pointing to Android SDK path
-   - Add `flutter/bin` to PATH
+Workflow `Android` menjalankan analisis dan tes, lalu membuat APK per arsitektur dan AAB.
+Rilis hanya ditandatangani jika repo punya dua secret:
 
-## Steps
+- `SIGNING_KEY_BASE64`: file kunci `.p12` dalam base64
+- `SIGNING_KEY_PASSWORD`: kata sandinya
 
-### 1. Generate platform files
+Tanpa secret itu, hasilnya hanya APK debug.
 
-If the `android/` directory is incomplete, run:
+## Di komputer sendiri
 
-```bash
-flutter create .
+Buat `android/key.properties` (sudah diabaikan git):
+
+```properties
+storeFile=C:/lokasi/quranizer-release.p12
+storePassword=...
+keyPassword=...
+keyAlias=quranizer
 ```
 
-This will generate missing Android/iOS files while preserving your existing code.
-
-### 2. Configure app
-
-Edit `android/app/build.gradle`:
-
-- Ensure `minSdkVersion` is at least 21.
-- Set `targetSdkVersion` to latest (e.g., 34).
-- Update `versionCode` and `versionName` as needed.
-
-### 3. Build APK
-
-```bash
-flutter build apk --release
-```
-
-The APK will be at `build/app/outputs/flutter-apk/app-release.apk`.
-
-### 4. For smaller APK (split per ABI)
+Lalu:
 
 ```bash
 flutter build apk --release --split-per-abi
+flutter build appbundle --release
 ```
 
-Outputs:
-- `app-armeabi-v7a-release.apk`
-- `app-arm64-v8a-release.apk`
-- `app-x86_64-release.apk`
+Simpan kunci di tempat aman. Jika kunci hilang atau diganti, HP akan menolak
+pembaruan dan pengguna harus menghapus aplikasinya lebih dulu.
 
-### 5. Install on device
+## Menaikkan versi
 
-```bash
-flutter install
-```
-
-Or use adb:
-
-```bash
-adb install build/app/outputs/flutter-apk/app-release.apk
-```
-
-## Notes
-
-- Backsound uses online URLs (SoundJay). Ensure internet permission is in `AndroidManifest.xml` (already added by Flutter).
-- If you want offline backsound, place MP3 files in `assets/audio/backsounds/` and update `backsound_model.dart`.
-
-## Troubleshooting
-
-### Flutter doctor issues
-
-Run `flutter doctor` and resolve all issues (Android licenses, missing tools).
-
-### Build fails due to missing Android SDK
-
-Install Android SDK Command-line Tools via Android Studio SDK Manager.
-
-### APK size large
-
-Enable ProGuard/R8 in `android/app/build.gradle`:
-
-```gradle
-buildTypes {
-    release {
-        minifyEnabled true
-        shrinkResources true
-        proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-    }
-}
-```
-
-## Deploy to Google Play
-
-Follow Flutter's deployment guide: https://flutter.dev/docs/deployment/android
+Ubah `version` di `pubspec.yaml` dan nilai di `lib/app_info.dart`. Tes akan gagal jika keduanya berbeda.
