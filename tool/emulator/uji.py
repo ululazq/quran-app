@@ -412,7 +412,7 @@ def suara(names, screen_off):
     check("volume tilawah 0%", find("0%", exact=True))
     with Recorder() as r:
         # Android keeps a volume per output, so set it once the recorder is the output.
-        print("volume:", sh("cmd media_session volume --stream 3 --set 15").strip()[-90:])
+        sh("input keyevent " + "KEYCODE_VOLUME_UP " * 15); time.sleep(4)
         marks = []
         for name in names:
             if screen_off and marks:
@@ -441,11 +441,14 @@ def suara(names, screen_off):
         def diffs(shift): return [v - src[(i + shift) % period] for i, v in enumerate(part)]
         def spread(shift):
             d = sorted(diffs(shift)); return sum(abs(v - d[len(d) // 2]) for v in d)
-        d = diffs(min(range(period), key=spread))
+        shift = min(range(period), key=spread)
+        d = diffs(shift)
         level = sorted(d)[len(d) // 2]
         gap = longest = 0
-        for v in d:
-            gap = gap + 1 if v < level - 10 else 0
+        for i, v in enumerate(part):
+            # The loop drifts by up to half a second, so compare with the quietest nearby moment.
+            quiet = min(src[(i + shift + k) % period] for k in range(-2, 3))
+            gap = gap + 1 if v < quiet + level - 6 else 0
             longest = max(longest, gap)
         check(f"{name}: bersambung tanpa putus selama {hold:.0f} detik (dua putaran)", longest <= 1,
               f"{level:.1f} dB dari sumber, terburuk {min(d):.1f}, putus terlama {longest * .25:.2f} dtk")
