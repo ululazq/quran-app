@@ -63,7 +63,7 @@ class SettingsView extends StatelessWidget {
                     'Nama dan arti surah: equran.id\n'
                     'Audio dan waktu ayat: MP3Quran.net\n'
                     'Suara sungai, air terjun, tenda, dan katak: BigSoundBank (CC0)\n'
-                    'Video suasana baru: Mixkit (Stock Video Free License)\n'
+                    'Video suasana: Mixkit (Stock Video Free License)\n'
                     'Font: Amiri Quran (SIL OFL 1.1)',
                     style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, height: 1.6),
                   ),

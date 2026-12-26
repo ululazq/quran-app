@@ -6,7 +6,7 @@ import 'package:video_player/video_player.dart';
 class AmbientBackground extends StatefulWidget {
   /// Backsound id to the video and photo in assets/videos. Others use [defaultScene].
   static const scenes = {
-    'rain': 'rain_video',
+    'rain': 'lake_rain_video',
     'ocean': 'wave_video',
     'birds': 'morning_birds',
     'wind': 'wind_video',
@@ -17,7 +17,7 @@ class AmbientBackground extends StatefulWidget {
     'pond': 'night_lake_video',
     'noise': 'mist_video',
   };
-  static const defaultScene = 'playerBackground';
+  static const defaultScene = 'sea_of_clouds_video';
 
   final String? backsoundId;
   final bool isPlaying;
