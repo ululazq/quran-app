@@ -1,0 +1,485 @@
+"""Drives the release APK on an emulator: python3 uji.py <part>. Evidence goes to hasil/."""
+import atexit, json, os, re, signal, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+
+PKG = "io.github.ululazq.quranizer"
+PART = sys.argv[1]
+results = []
+os.makedirs("hasil", exist_ok=True)
+
+
+def adb(*a, timeout=60):
+    r = subprocess.run(["adb", *a], capture_output=True, text=True, encoding="utf8", errors="replace", timeout=timeout)
+    return r.stdout + r.stderr
+
+
+def sh(c): return adb("shell", c)
+
+
+def shot(name):
+    with open(f"hasil/{name}.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def check(name, ok, info=""):
+    results.append((bool(ok), name))
+    print(("LULUS " if ok else "GAGAL ") + name + (f"  [{info}]" if info != "" else ""), flush=True)
+    if not ok:
+        shot("gagal-" + re.sub(r"\W+", "-", name)[:40])
+    return ok
+
+
+# --- screen -----------------------------------------------------------------
+
+def nodes():
+    for _ in range(5):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+        x = adb("exec-out", "cat", "/sdcard/u.xml")
+        try:
+            found = [n for n in ET.fromstring(x[x.index("<?xml"):]).iter("node")]
+            if len(found) > 6:
+                return found
+        except (ValueError, ET.ParseError):
+            pass
+        time.sleep(1)
+    return []
+
+
+def label(n): return "\n".join(filter(None, (n.get(k, "") for k in ("text", "content-desc", "tooltip", "tooltip-text", "hint"))))
+def box(n): return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+def center(n):
+    a = box(n)
+    return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+
+
+def find(text, exact=False, tries=6, clickable=False):
+    for i in range(tries):
+        for n in nodes():
+            v = label(n)
+            if clickable and n.get("clickable") != "true": continue
+            if (text in v.split("\n") if exact else text.lower() in v.lower()): return n
+        time.sleep(.7)
+    return None
+
+
+def tap_node(n):
+    x, y = center(n)
+    sh(f"input tap {x} {y}")
+    time.sleep(1)
+
+
+def tap(text, **kw):
+    n = find(text, **kw)
+    if n is None:
+        dump(f"tidak-ada-{text}")
+        return check(f"tombol '{text}' ditemukan", False)
+    tap_node(n)
+    return True
+
+
+def dump(name):
+    with open(f"hasil/{re.sub(r'[^A-Za-z0-9]+', '-', name)}.txt", "w", encoding="utf8") as f:
+        for n in nodes():
+            f.write(f"{n.get('class')} klik={n.get('clickable')} {n.get('bounds')} {label(n)!r}\n")
+
+
+def icon_rows():
+    """Unlabelled buttons by row: uiautomator leaves out the tooltips Flutter sets."""
+    rows = []
+    for n in sorted((n for n in nodes() if n.get("clickable") == "true"), key=lambda n: center(n)[1]):
+        if rows and abs(center(rows[-1][0])[1] - center(n)[1]) < 40: rows[-1].append(n)
+        else: rows.append([n])
+    return [sorted(r, key=lambda n: center(n)[0]) for r in rows]
+
+
+# Fixed order of the icon buttons, checked against PlayerScreen.
+TOP = ["Tutup pemutar", "Teks ayat", "Daftar surah", "Volume dan suara alam"]
+CONTROLS = ["Acak", "Surah sebelumnya", "Putar", "Surah berikutnya", "Ulangi"]
+
+
+def icon(name):
+    for _ in range(4):
+        rows = icon_rows()
+        if name in TOP:
+            for r in rows:
+                if len(r) == 4 and center(r[0])[1] < 400: return tap_node(r[TOP.index(name)])
+        else:
+            for r in reversed(rows):
+                if len(r) == 5: return tap_node(r[CONTROLS.index(name)])
+        time.sleep(1)
+    dump(f"ikon-{name}")
+    check(f"ikon '{name}' ditemukan", False)
+
+
+def back(): sh("input keyevent 4"); time.sleep(1)
+def hide_keyboard():
+    if "mInputShown=true" in sh("dumpsys input_method"): back()
+
+
+def launch():
+    out = sh(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(3)
+    m = re.search(r"TotalTime: (\d+)", out)
+    return int(m.group(1)) if m else None
+
+
+def restart(): sh(f"am force-stop {PKG}"); time.sleep(1); return launch()
+
+
+def search(text):
+    n = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if n is None: return check("kolom cari ditemukan", False)
+    tap_node(n)
+    sh("input keyevent KEYCODE_MOVE_END " + "KEYCODE_DEL " * 20)
+    sh(f"input text '{text}'")
+    time.sleep(1)
+    hide_keyboard()
+
+
+def open_surah(name):
+    search(name)
+    for _ in range(4):
+        for n in nodes():
+            lines = label(n).split("\n")
+            if name in lines and any("ayat" in l for l in lines): return tap_node(n)
+        time.sleep(1)
+    dump(f"surah-{name}")
+    check(f"kartu {name} ditemukan", False)
+
+
+# --- playback ---------------------------------------------------------------
+
+def session():
+    """(state, seconds, title) as the system's media controls see it."""
+    out = sh("cat /proc/uptime; dumpsys media_session")
+    up = float(out.split()[0]) * 1000
+    for block in re.split(r"\n    (?=\S)", out):
+        if f"package={PKG}" not in block: continue
+        s = re.search(r"state=(?:\w+\()?(\d+)\)?, position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", block)
+        if not s:
+            s = re.search(r"state=\w+\((\d+)\), position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", block)
+        t = re.search(r"description=(.*)", block)
+        if not s: continue
+        state, pos, speed, updated = int(s.group(1)), int(s.group(2)), float(s.group(3)), int(s.group(4))
+        if state == 3: pos += (up - updated) * speed
+        return state, pos / 1000, (t.group(1).split(", ")[0].strip() if t else "")
+    return 0, 0, ""
+
+
+def wait(cond, sec):
+    end = time.time() + sec
+    while True:
+        s = session()
+        if cond(s): return s
+        if time.time() > end: return None
+        time.sleep(1)
+
+
+def playing(title, sec=45, name=None):
+    s = wait(lambda s: s[0] == 3 and s[2] == title and s[1] > 1, sec)
+    return check(name or f"{title} diputar", s, s or session())
+
+
+def advances(name, sec=5):
+    a = session(); time.sleep(sec); b = session()
+    return check(name, b[0] == 3 and (b[2] != a[2] or b[1] - a[1] > sec * .6), f"{a} -> {b}")
+
+
+def screen_on():
+    sh("input keyevent 224"); time.sleep(1)
+    sh("wm dismiss-keyguard"); time.sleep(1)
+
+
+def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if PKG in l]
+
+
+# --- recorded sound ---------------------------------------------------------
+
+class Recorder:
+    def __enter__(self):
+        self.log = open("hasil/scrcpy.txt", "w")
+        self.p = subprocess.Popen(["scrcpy/scrcpy", "--no-video", "--no-window", "--no-control", "--audio-source=output",
+                                   "--audio-codec=flac", "--record=rekam.flac"], stdout=self.log, stderr=subprocess.STDOUT)
+        time.sleep(6)
+        self.t0 = time.time()
+        return self
+
+    def __exit__(self, *_):
+        self.p.send_signal(signal.SIGINT)
+        try: self.p.wait(15)
+        except subprocess.TimeoutExpired: self.p.kill()
+        self.log.close()
+
+
+def levels(path, step=.25):
+    import array, math
+    rate = 8000
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True).stdout
+    a = array.array("h"); a.frombytes(raw[:len(raw) // 2 * 2])
+    n = int(rate * step)
+    return [20 * math.log10(max(1, math.sqrt(sum(v * v for v in a[i:i + n]) / n)) / 32768) for i in range(0, len(a) - n, n)]
+
+
+# --- parts ------------------------------------------------------------------
+
+def dasar():
+    ms = launch()
+    check("aplikasi terbuka", find("Al-Quran Digital"), f"{ms} ms")
+    shot("01-beranda"); dump("beranda")
+    check("daftar surah tampil", find("Al-Fatihah"))
+    tap("Qari", exact=True); time.sleep(2); shot("02-qari")
+    check("daftar qari tampil", find("Mishary Alafasi"))
+    tap("Surah", exact=True)
+    search("ikhlas"); shot("03-cari")
+    n = find("Al-Ikhlas")
+    check("pencarian menemukan Al-Ikhlas", n is not None)
+    check("pencarian menyaring surah lain", find("Al-Fatihah", tries=1) is None)
+    hearts = [r for r in icon_rows() if len(r) >= 2 and "Al-Ikhlas" in label(r[0])]
+    if check("ikon favorit ada", hearts): tap_node(hearts[0][-1])
+    tap("Favorit"); shot("04-favorit")
+    check("favorit tersimpan", find("Al-Ikhlas"))
+    restart()
+    tap("Favorit"); shot("05-favorit-setelah-buka-ulang")
+    check("favorit tetap ada setelah app ditutup", find("Al-Ikhlas"))
+    tap("Pengaturan"); shot("06-pengaturan")
+    for t in ("Putar di latar belakang", "Sleep timer", "Video latar pemutar", "Bersihkan cache", "Tentang aplikasi"):
+        check(f"pengaturan: {t}", find(t, tries=2))
+    tap("Bersihkan cache"); shot("07-cache")
+    print("mulai dingin (ms):", [restart() for _ in range(3)])
+
+
+def tampilan():
+    launch()
+    open_surah("Al-Mulk"); playing("Al-Mulk"); time.sleep(3); shot("01-pemutar"); dump("pemutar")
+    icon("Volume dan suara alam"); time.sleep(1); shot("02-mixer"); dump("mixer")
+    for i, s in enumerate(("Hujan", "Ombak", "Angin", "Burung", "Malam", "Perapian")):
+        if find(s, tries=2) is None: icon("Volume dan suara alam")
+        tap(s, clickable=True); back(); time.sleep(4); shot(f"03-{s}")
+        icon("Volume dan suara alam")
+    back()
+    icon("Daftar surah"); time.sleep(1); shot("04-daftar"); back()
+    icon("Teks ayat"); time.sleep(2); shot("05-ayat")
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(4); shot("06-lanskap-ayat")
+    icon("Teks ayat"); shot("07-lanskap-pemutar"); back(); time.sleep(1); shot("08-lanskap-beranda")
+    check("tetap main setelah layar diputar", session()[0] == 3, session())
+    sh("settings put system user_rotation 0"); time.sleep(3)
+    sh("settings put system font_scale 2.0"); time.sleep(4); shot("09-huruf-besar")
+    check("app bertahan saat huruf diperbesar", find("Al-Mulk"))
+    sh("settings put system font_scale 1.0")
+
+
+def putar():
+    launch()
+    open_surah("Al-Ikhlas"); playing("Al-Ikhlas"); shot("01-ikhlas")
+    s = wait(lambda s: s[2] != "Al-Ikhlas", 90)
+    check("lanjut sendiri ke Al-Falaq", s and s[2] == "Al-Falaq", s)
+    time.sleep(2); shot("02-falaq")
+    check("judul di layar ikut berubah", find("Al-Falaq"))
+    icon("Putar"); time.sleep(1)
+    check("jeda", session()[0] == 2, session())
+    icon("Putar"); time.sleep(2)
+    check("lanjut setelah jeda", session()[0] == 3, session())
+    icon("Surah berikutnya"); playing("An-Nas", name="tombol berikutnya")
+    s = wait(lambda s: s[2] != "An-Nas", 120)
+    check("setelah An-Nas kembali ke Al-Fatihah", s and s[2] == "Al-Fatihah", s)
+    icon("Surah sebelumnya"); playing("An-Nas", name="tombol sebelumnya")
+    icon("Ulangi"); shot("03-ulangi-satu")
+    end = time.time() + 150; last = 0; loops = 0; titles = set()
+    while time.time() < end and loops < 2:
+        s = session(); titles.add(s[2])
+        if s[1] < last - 5: loops += 1
+        last = s[1]; time.sleep(1)
+    check("ulangi satu surah berputar dua kali", loops == 2 and titles == {"An-Nas"}, f"{loops} {titles}")
+    icon("Ulangi"); shot("04-ulangi-mati")
+    s = wait(lambda s: s[0] != 3, 120)
+    time.sleep(3); s = session(); shot("05-selesai")
+    check("ulangi mati: berhenti di akhir An-Nas", s[0] != 3 and s[2] == "An-Nas", s)
+    icon("Putar"); playing("An-Nas", name="bisa diputar lagi setelah selesai")
+    back()
+    tap("Qari", exact=True); time.sleep(1)
+    cards = [n for n in nodes() if "Hafs" in label(n) and "Mishary" not in label(n)]
+    if check("ada qari lain", cards):
+        name = label(cards[0]).split("\n")[0]
+        tap_node(cards[0]); time.sleep(6); shot("06-ganti-qari")
+        d = sh("dumpsys media_session")
+        check("ganti qari saat memutar", name in d and session()[0] == 3, name)
+
+
+def latar():
+    launch()
+    open_surah("Al-Kausar"); playing("Al-Kausar")
+    sh("input keyevent 3"); time.sleep(1)
+    advances("tetap main setelah tombol Home")
+    n = sh("dumpsys notification --noredact").split("Snoozed notifications")[0]
+    check("notifikasi pemutaran ada", f"pkg={PKG}" in n)
+    fg = sh(f"dumpsys activity services {PKG}")
+    check("layanan latar depan berjalan", "isForeground=true" in fg)
+    sh("cmd statusbar expand-notifications"); time.sleep(2); shot("01-notifikasi"); sh("cmd statusbar collapse")
+    sh("dumpsys battery unplug; input keyevent 223"); time.sleep(2)
+    print(sh("dumpsys deviceidle force-idle").strip())
+    seen = []; end = time.time() + 240; stalls = 0
+    while time.time() < end:
+        s = session()
+        if not seen or seen[-1] != s[2]: seen.append(s[2])
+        stalls += s[0] != 3
+        time.sleep(3)
+    check("4 menit layar mati dan tidur dalam: surah terus berganti", len(seen) >= 4 and stalls <= 3, f"{seen}, jeda {stalls}")
+    order = ["Al-Kausar", "Al-Kafirun", "An-Nasr", "Al-Lahab", "Al-Ikhlas", "Al-Falaq", "An-Nas", "Al-Fatihah"]
+    check("urutan surah benar", seen == order[:len(seen)] or "Al-Fatihah" in seen, seen)
+    sh("cmd media_session dispatch pause"); time.sleep(2)
+    a = session(); check("jeda dari tombol media", a[0] == 2, a)
+    sh("cmd media_session dispatch play"); time.sleep(3)
+    check("putar dari tombol media", session()[0] == 3, session())
+    sh("cmd media_session dispatch next"); s = wait(lambda s: s[0] == 3 and s[2] != a[2] and s[1] > 1, 30)
+    check("berikutnya dari tombol media", s, f"{a} -> {s}")
+    sh("cmd media_session dispatch previous"); s = wait(lambda s: s[0] == 3 and s[2] == a[2] and s[1] > 1, 30)
+    check("sebelumnya dari tombol media", s, s or session())
+    sh("dumpsys deviceidle unforce; dumpsys battery reset"); screen_on(); shot("02-layar-nyala")
+    now = session()[2]
+    launch(); shot("03-kembali")
+    check("layar app sesuai surah yang main", find(now), now)
+    back(); tap("Pengaturan"); tap("Putar di latar belakang"); shot("04-latar-mati")
+    sh("input keyevent 3"); time.sleep(3)
+    check("berhenti di latar bila pengaturannya dimatikan", session()[0] != 3, session())
+
+
+def ayat():
+    req = urllib.request.Request("https://www.mp3quran.net/api/v3/ayat_timing?surah=67&read=123", headers={"User-Agent": "Mozilla/5.0"})
+    start = {t["ayah"]: t["start_time"] / 1000 for t in json.load(urllib.request.urlopen(req, timeout=30))}
+    launch()
+    open_surah("Al-Mulk"); playing("Al-Mulk")
+    icon("Teks ayat"); time.sleep(3); shot("01-teks"); dump("teks")
+    check("teks ayat tampil", find("Ayat 1"))
+    s = wait(lambda s: s[1] > start[2] + 2, 60); time.sleep(1); shot("02-ayat-2")
+    print("posisi saat 02-ayat-2:", session()[1], "mulai ayat 2, 3:", start[2], start[3])
+    target = next((n for n in reversed(nodes()) if re.search(r"\bAyat ([345])\b", label(n)) and n.get("clickable") == "true"), None)
+    if check("ayat bisa diketuk", target is not None):
+        k = int(re.search(r"\bAyat (\d+)\b", label(target)).group(1))
+        tap_node(target); time.sleep(2); s = session()
+        check(f"ketuk ayat {k} melompat ke waktunya", s[0] == 3 and -1 < s[1] - start[k] < 8, f"posisi {s[1]:.1f}, ayat mulai {start[k]:.1f}")
+        time.sleep(1); shot("03-setelah-ketuk")
+    sh("input swipe 540 1500 540 600 200"); time.sleep(1); shot("04-digulir")
+    check("tombol Ikuti bacaan muncul", find("Ikuti bacaan"))
+    tap("Ikuti bacaan"); shot("05-ikuti")
+    time.sleep(11)
+    before = session()[1]
+    restart(); shot("06-buka-lagi")
+    check("surah terakhir diingat", find("Al-Mulk"))
+    rows = [r for r in icon_rows() if len(r) >= 3]
+    mini = next((r for r in rows if "Al-Mulk" in label(r[0]) and len(r) == 4), None)
+    if mini: tap_node(mini[2])
+    else:
+        dump("mini"); tap("Al-Mulk", clickable=True); icon("Putar")
+    s = wait(lambda s: s[0] == 3, 40); time.sleep(2); s = session()
+    check("lanjut dari posisi terakhir", s[0] == 3 and before - 15 < s[1] < before + 20, f"sebelum {before:.0f}, sesudah {s[1]:.0f}")
+
+
+def luring():
+    def net(on): sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}"); time.sleep(10 if on else 4)
+    net(False)
+    launch()
+    check("terbuka tanpa internet", find("Al-Fatihah"))
+    open_surah("Al-Ikhlas"); err = find("Audio gagal dimuat", tries=30); shot("01-gagal")
+    check("pesan gagal tampil", err)
+    icon("Teks ayat"); time.sleep(2); shot("02-teks-luring")
+    check("teks ayat terbaca tanpa internet", find("Ayat 1"))
+    net(True)
+    tap("Coba lagi"); playing("Al-Ikhlas", name="Coba lagi berhasil setelah online"); shot("03-pulih")
+    check("pesan gagal hilang", find("Audio gagal dimuat", tries=1) is None)
+    back()
+    open_surah("Al-Baqarah"); playing("Al-Baqarah"); time.sleep(10)
+    net(False)
+    s = wait(lambda s: s[0] != 3, 420); print("putus di tengah:", s, session()); time.sleep(5); shot("04-putus-di-tengah")
+    if s:
+        kept = session()[1]
+        err = find("Audio gagal dimuat", tries=60)
+        check("putus di tengah memberi pesan", err); shot("05-pesan-putus")
+        net(True); tap("Coba lagi")
+        s = wait(lambda s: s[0] == 3 and s[2] == "Al-Baqarah", 45); time.sleep(2); s = session()
+        check("lanjut dari posisi putus", s[0] == 3 and abs(s[1] - kept) < 20, f"{kept:.0f} -> {s[1]:.0f}")
+    else:
+        net(True)
+
+
+DURATION = {"Hujan": ("rain", 98.9), "Ombak": ("ocean", 96.7), "Angin": ("wind", 71.4), "Burung": ("birds", 113.1),
+            "Malam": ("night", 170.5), "Perapian": ("fireplace", 123.4)}
+
+
+def suara(names, screen_off):
+    """Recitation muted, so the recording holds only the ambient loop."""
+    launch()
+    open_surah("Al-Baqarah"); playing("Al-Baqarah")
+    icon("Volume dan suara alam"); time.sleep(1)
+    slider = next((n for n in nodes() if n.get("class") == "android.widget.SeekBar"), None)
+    if slider is None: dump("slider"); return check("slider tilawah ditemukan", False)
+    a = box(slider); y = (a[1] + a[3]) // 2
+    sh(f"input swipe {(a[0] + a[2]) // 2} {y} {max(a[0] - 100, 1)} {y} 400"); time.sleep(1); shot("01-volume")
+    check("volume tilawah 0%", find("0%", exact=True))
+    with Recorder() as r:
+        marks = []
+        for name in names:
+            if screen_off and marks:
+                screen_on(); launch()
+                if find(name, tries=2) is None: icon("Volume dan suara alam")
+            tap(name, clickable=True); t = time.time() - r.t0
+            shot(f"02-{name}")
+            if screen_off: sh("input keyevent 223")
+            file, length = DURATION[name]
+            hold = length * 2 + 20
+            time.sleep(hold)
+            marks.append((name, t, hold))
+            check(f"{name}: tilawah masih berjalan", session()[0] == 3, session())
+        if screen_off: screen_on()
+    os.system("ls -l rekam.flac; cat hasil/scrcpy.txt")
+    db = levels("rekam.flac")
+    json.dump({"tanda": marks, "db": [round(v, 1) for v in db]}, open("hasil/tingkat.json", "w"))
+    for name, t, hold in marks:
+        file, length = DURATION[name]
+        src = levels(f"assets/audio/backsounds/{file}.m4a")
+        part = db[int((t + 8) * 4):int((t + hold - 6) * 4)]
+        if not check(f"{name}: rekaman ada isinya", len(part) > hold * 3): continue
+        # Ambient volume is 50%, i.e. about 6 dB down; anything 15 dB below the quietest moment is a gap.
+        floor = min(src) - 6 - 15
+        gap = longest = 0
+        for v in part:
+            gap = gap + 1 if v < max(floor, -80) else 0
+            longest = max(longest, gap)
+        check(f"{name}: bersambung tanpa putus selama {hold:.0f} detik (dua putaran)", longest <= 1,
+              f"terpelan {min(part):.0f} dB, median {sorted(part)[len(part) // 2]:.0f} dB, sumber {min(src):.0f}/{sorted(src)[len(src) // 2]:.0f} dB, hening terlama {longest * .25:.2f} dtk")
+
+
+def timer():
+    launch()
+    open_surah("Al-Baqarah"); playing("Al-Baqarah"); back()
+    tap("Pengaturan"); tap("Sleep timer"); tap("15 menit"); t = time.time(); shot("01-timer")
+    tap("Selesai"); shot("02-aktif")
+    check("sisa waktu tampil", find("Berhenti dalam"))
+    sh("dumpsys battery unplug; input keyevent 223"); time.sleep(2); sh("dumpsys deviceidle force-idle")
+    s = None
+    while time.time() - t < 17 * 60:
+        s = session()
+        if s[0] != 3: break
+        time.sleep(5)
+    m = (time.time() - t) / 60
+    check("berhenti tepat di menit ke-15 dengan layar mati", s and s[0] != 3 and 14.8 < m < 15.5, f"{m:.1f} menit, {s}")
+
+
+# --- run --------------------------------------------------------------------
+
+out = adb("install", "app.apk", timeout=240)
+if not check("APK terpasang", "Success" in out, out.strip()[-80:]): sys.exit(1)
+sh("settings put global window_animation_scale 1"); screen_on()
+adb("logcat", "-c")
+atexit.register(lambda: open("hasil/logcat.txt", "w", encoding="utf8").write(adb("logcat", "-d", timeout=120)))
+try:
+    {"dasar": dasar, "tampilan": tampilan, "putar": putar, "latar": latar, "ayat": ayat, "luring": luring, "timer": timer,
+     "suara1": lambda: suara(["Hujan", "Ombak"], False), "suara2": lambda: suara(["Angin", "Burung"], True),
+     "suara3": lambda: suara(["Malam", "Perapian"], True)}[PART]()
+except Exception as e:
+    import traceback; traceback.print_exc()
+    check(f"skrip selesai ({type(e).__name__})", False)
+shot("99-akhir")
+c = crashes(); check("tidak ada crash", not c, c[:3] or "")
+check("tidak macet (ANR)", f"ANR in {PKG}" not in adb("logcat", "-d", timeout=120))
+bad = [n for ok, n in results if not ok]
+print(f"\n{PART}: {len(results) - len(bad)} dari {len(results)} lulus", *(f"\n  GAGAL {b}" for b in bad))
+sys.exit(bool(bad))
