@@ -208,10 +208,10 @@ class Recorder:
 
 def levels(path, step=.25):
     import array, math
-    rate = 8000
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True).stdout
+    rate = 22050  # night insects sing far above what 8 kHz can hold
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "2", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True).stdout
     a = array.array("h"); a.frombytes(raw[:len(raw) // 2 * 2])
-    n = int(rate * step)
+    n = int(rate * step) * 2
     return [20 * math.log10(max(1, math.sqrt(sum(v * v for v in a[i:i + n]) / n)) / 32768) for i in range(0, len(a) - n, n)]
 
 
@@ -384,7 +384,9 @@ def luring():
     net(False)
     s = wait(lambda s: s[0] != 3, 420); print("putus di tengah:", s, session()); time.sleep(5); shot("04-putus-di-tengah")
     if s:
-        kept = session()[1]
+        # The media session keeps the position of its last event, so read the screen.
+        shown = next(l for n in nodes() for l in label(n).split("\n") if re.fullmatch(r"\d\d:\d\d", l))
+        kept = int(shown[:2]) * 60 + int(shown[3:])
         err = find("Audio gagal dimuat", tries=60)
         check("putus di tengah memberi pesan", err); shot("05-pesan-putus")
         net(True); tap("Coba lagi", exact=True)
@@ -400,6 +402,7 @@ DURATION = {"Hujan": ("rain", 98.9), "Ombak": ("ocean", 96.7), "Angin": ("wind",
 
 def suara(names, screen_off):
     """Recitation muted, so the recording holds only the ambient loop."""
+    print(sh("cmd media_session volume --stream 3 --set 15").strip()[-60:])
     launch()
     open_surah("Al-Baqarah"); playing("Al-Baqarah")
     icon("Volume dan suara alam"); time.sleep(1)
@@ -425,6 +428,7 @@ def suara(names, screen_off):
         if screen_off: screen_on()
     os.system("ls -l rekam.flac; cat hasil/scrcpy.txt")
     db = levels("rekam.flac")
+    os.system("ffmpeg -v error -i rekam.flac -b:a 96k hasil/rekaman.mp3")
     json.dump({"tanda": marks, "db": [round(v, 1) for v in db]}, open("hasil/tingkat.json", "w"))
     for name, t, hold in marks:
         file, length = DURATION[name]
