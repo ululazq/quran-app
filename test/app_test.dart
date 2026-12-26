@@ -112,6 +112,17 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('phone landscape shows the whole surah name in the player', (tester) async {
+    final app = await TestApp.pump(tester, size: const Size(800, 360));
+    await app.tap(tester, find.text('Al-Fatihah'));
+    final canvas = tester.getRect(find.byType(PageView).last);
+    for (final text in ['Al-Fatihah', 'Pembukaan • 7 ayat', 'Mishary Alafasi']) {
+      final rect = tester.getRect(find.descendant(of: find.byType(PageView).last, matching: find.text(text)));
+      expect(rect.top >= canvas.top && rect.bottom <= canvas.bottom, isTrue, reason: '$text $rect in $canvas');
+    }
+    await app.close(tester);
+  });
+
   testWidgets('favorite from the list appears in the favorites tab', (tester) async {
     final app = await TestApp.pump(tester);
     await app.tap(tester, find.byTooltip('Tambah ke favorit').first);

@@ -133,6 +133,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final surah = player.currentSurah;
     if (surah == null) return const Scaffold(body: SizedBox.shrink());
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // In phone landscape the ayahs need the room more than the favorite button.
+    final showBottomRow = !_showReader || MediaQuery.sizeOf(context).height >= 480;
 
     return Scaffold(
       body: Stack(
@@ -154,7 +156,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Expanded(child: _buildCanvas(surah, reduceMotion)),
                     const _SeekBar(),
                     const _Controls(),
-                    _BottomRow(surah: surah),
+                    if (showBottomRow) _BottomRow(surah: surah),
                   ],
                 ),
               ),
@@ -247,6 +249,7 @@ class _SurahPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final qari = context.select<AudioPlayerService, String>((p) => p.currentQari.name);
+    if (MediaQuery.sizeOf(context).height < 480) return _buildCompact(qari);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -271,6 +274,44 @@ class _SurahPage extends StatelessWidget {
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
                 shadows: _shadows,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Side by side, because phone landscape leaves about 100dp of height.
+  Widget _buildCompact(String qari) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(child: SurahNameArabic(surah.nameArabic, fontSize: 36, shadows: _shadows)),
+            const SizedBox(width: 24),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    surah.name,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, shadows: _shadows),
+                  ),
+                  Text(surah.summary, style: const TextStyle(fontSize: 14, shadows: _shadows)),
+                  Text(
+                    qari,
+                    style: const TextStyle(
+                      color: AppTheme.primaryEmeraldLight,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      shadows: _shadows,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

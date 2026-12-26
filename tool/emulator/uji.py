@@ -193,7 +193,7 @@ def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines(
 class Recorder:
     def __enter__(self):
         self.log = open("hasil/scrcpy.txt", "w")
-        self.p = subprocess.Popen(["scrcpy/scrcpy", "--no-video", "--no-window", "--no-control", "--audio-source=output",
+        self.p = subprocess.Popen(["scrcpy/scrcpy", "--no-video", "--no-window", "--no-playback", "--no-control", "--audio-source=output",
                                    "--audio-codec=flac", "--record=rekam.flac"], stdout=self.log, stderr=subprocess.STDOUT)
         time.sleep(6)
         self.t0 = time.time()
@@ -223,17 +223,18 @@ def dasar():
     shot("01-beranda"); dump("beranda")
     check("daftar surah tampil", find("Al-Fatihah"))
     tap("Qari", exact=True); time.sleep(2); shot("02-qari")
-    check("daftar qari tampil", find("Mishary Alafasi"))
+    check("daftar qari tampil", find("Abdelbari"))
     tap("Surah", exact=True)
     search("ikhlas"); shot("03-cari")
     n = find("Al-Ikhlas")
     check("pencarian menemukan Al-Ikhlas", n is not None)
     check("pencarian menyaring surah lain", find("Al-Fatihah", tries=1) is None)
     icon("Tambah ke favorit")
-    tap("Favorit"); shot("04-favorit")
+    tap("Favorit", exact=True); shot("04-favorit")
+    check("tab favorit terbuka", find("Surah Favorit"))
     check("favorit tersimpan", find("Al-Ikhlas"))
     restart()
-    tap("Favorit"); shot("05-favorit-setelah-buka-ulang")
+    tap("Favorit", exact=True); shot("05-favorit-setelah-buka-ulang")
     check("favorit tetap ada setelah app ditutup", find("Al-Ikhlas"))
     tap("Pengaturan"); shot("06-pengaturan")
     for t in ("Putar di latar belakang", "Sleep timer", "Video latar pemutar", "Bersihkan cache", "Tentang aplikasi"):
@@ -293,7 +294,7 @@ def putar():
     check("keyboard tidak muncul lagi setelah pemutar ditutup", "mInputShown=true" not in sh("dumpsys input_method"))
     hide_keyboard()
     tap("Qari", exact=True); time.sleep(1)
-    cards = [n for n in nodes() if "Hafs" in label(n) and "Mishary" not in label(n)]
+    cards = [n for n in nodes() if "Hafs •" in label(n) and "Mishary" not in label(n)]
     if check("ada qari lain", cards):
         name = label(cards[0]).split("\n")[0]
         tap_node(cards[0]); time.sleep(6); shot("06-ganti-qari")
@@ -405,7 +406,7 @@ def suara(names, screen_off):
     slider = next((n for n in nodes() if n.get("class") == "android.widget.SeekBar"), None)
     if slider is None: dump("slider"); return check("slider tilawah ditemukan", False)
     a = box(slider); y = (a[1] + a[3]) // 2
-    sh(f"input swipe {(a[0] + a[2]) // 2} {y} {max(a[0] - 100, 1)} {y} 400"); time.sleep(1); shot("01-volume")
+    sh(f"input swipe {(a[0] + a[2]) // 2} {y} 60 {y} 800"); time.sleep(1); shot("01-volume")
     check("volume tilawah 0%", find("0%", exact=True))
     with Recorder() as r:
         marks = []
