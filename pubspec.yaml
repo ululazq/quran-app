@@ -1,7 +1,7 @@
 name: quran_app
 description: Quranizer - pemutar murattal Al-Quran dengan teks, terjemahan, dan suara alam.
 publish_to: 'none'
-version: 1.2.0+9
+version: 1.2.0+10
 
 environment:
   sdk: '>=3.7.0 <4.0.0'

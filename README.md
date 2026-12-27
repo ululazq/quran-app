@@ -9,6 +9,7 @@ Pemutar murattal Al-Quran untuk Android, dibuat dengan Flutter.
 - Penanda ayat mengikuti bacaan (qari riwayat Hafs yang datanya tersedia)
 - Suara alam sebagai latar: hujan, ombak, angin, burung, malam, perapian,
   sungai, air terjun, tenda, katak, derau
+- Ganti qari kapan saja, bacaan lanjut dari ayat yang sama bila data waktunya ada
 - Ulangi, acak, sleep timer, favorit, dan melanjutkan bacaan terakhir
 - Tetap berputar di latar belakang dengan kontrol di notifikasi
 

@@ -109,12 +109,14 @@ void main() {
 
   testWidgets('non-Hafs reciters are labelled and explained in the reader', (tester) async {
     final app = await TestApp.pump(tester);
-    await app.tap(tester, find.text('Qari'));
+    await app.tap(tester, find.text('Ganti'));
+    expect(find.text('Terakhir dipakai'), findsOneWidget);
     await app.tap(tester, find.text('Riwayat lain'));
-    expect(find.textContaining('Hafs •'), findsNothing);
+    expect(find.descendant(of: find.byType(QariCard), matching: find.textContaining('Hafs •')), findsNothing);
     await app.tap(tester, find.byType(QariCard).first);
     expect(app.player.currentQari.isHafs, isFalse);
-    await app.tap(tester, find.text('Surah'));
+    expect(find.byType(QariCard), findsNothing);
+    expect(find.text(app.player.currentQari.name), findsOneWidget);
     await app.tap(tester, find.text('Al-Fatihah'));
     await app.tap(tester, find.byTooltip('Buka teks ayat'));
     expect(find.textContaining('Teks ini riwayat Hafs'), findsOneWidget);
@@ -141,6 +143,54 @@ void main() {
     await app.settle(tester);
     expect(app.player.currentSurah!.number, 2);
     expect(app.platform.player!.index, 1);
+    await app.close(tester);
+  });
+
+  testWidgets('swiping follows the shuffled order in both directions', (tester) async {
+    final app = await TestApp.pump(tester);
+    await app.tap(tester, find.text('Al-Fatihah'));
+    await app.tap(tester, find.byTooltip('Acak: mati'));
+    final order = app.player.playOrder;
+    Future<void> swipe(double dx) async {
+      await tester.fling(find.byType(PageView).last, Offset(dx, 0), 1200);
+      await app.settle(tester);
+      await app.settle(tester);
+    }
+
+    int current() => app.player.currentSurah!.number - 1;
+    await swipe(-300);
+    expect(current(), order[1]);
+    await swipe(-300);
+    expect(current(), order[2]);
+    await swipe(300);
+    expect(current(), order[1]);
+    await swipe(300);
+    await swipe(300);
+    expect(current(), order.last);
+    final name = app.player.currentSurah!.name;
+    expect(find.descendant(of: find.byType(PageView).last, matching: find.text(name)).hitTestable(), findsOneWidget);
+
+    await app.tap(tester, find.byTooltip('Acak: aktif'));
+    expect(find.descendant(of: find.byType(PageView).last, matching: find.text(name)).hitTestable(), findsOneWidget);
+    final before = current();
+    await swipe(-300);
+    expect(current(), (before + 1) % 114);
+    await app.close(tester);
+  });
+
+  testWidgets('the reciter can be changed from the player at the same ayah', (tester) async {
+    final app = await TestApp.pump(tester, respond: _timings);
+    await app.tap(tester, find.text('Al-Fatihah'));
+    await tester.runAsync(() => app.player.seek(const Duration(seconds: 16)));
+    await app.settle(tester);
+    await app.tap(tester, find.descendant(of: find.byType(LiveAyah), matching: find.text('Mishary Alafasi')));
+    await app.tap(tester, find.text('Hafs'));
+    await app.tap(tester, find.byType(QariCard).first);
+    final name = app.player.currentQari.name;
+    expect(name, isNot('Mishary Alafasi'));
+    expect(app.platform.player!.position, const Duration(seconds: 15));
+    expect(find.descendant(of: find.byType(LiveAyah), matching: find.text(name)), findsOneWidget);
+    expect(find.text('Ayat 3 dari 7'), findsOneWidget);
     await app.close(tester);
   });
 
@@ -211,8 +261,10 @@ void main() {
       }
 
       await check('surah');
-      await app.tap(tester, find.text('Qari'));
+      await app.tap(tester, find.text('Ganti'));
       await check('qari');
+      await tester.tapAt(const Offset(5, 5));
+      await app.settle(tester);
       await app.tap(tester, find.text('Favorit'));
       await check('favorit');
       await app.tap(tester, find.text('Pengaturan').last);

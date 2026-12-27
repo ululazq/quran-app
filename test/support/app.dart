@@ -45,6 +45,7 @@ class TestApp {
             prefs: store,
             surahs: repository.surahs,
             ambient: AmbientMixer(createVoice: FakeVoice.new),
+            loadTimings: repository.loadTimings,
           );
           await player.initialize();
           return TestApp(platform, repository, player);

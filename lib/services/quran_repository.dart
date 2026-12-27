@@ -34,6 +34,7 @@ class QuranRepository extends ChangeNotifier {
   final Set<int> _favorites = {};
   final Map<int, SurahText> _texts = {};
   final Map<String, List<VerseTiming>> _timings = {};
+  final Map<String, Future<List<VerseTiming>>> _timingRequests = {};
 
   List<Surah> get surahs => _surahs;
   List<Qari> get qaris => _qaris;
@@ -87,7 +88,13 @@ class QuranRepository extends ChangeNotifier {
     final key = 'timing_${qari.moshafId}_${surah.number}';
     final cached = _timings[key];
     if (cached != null) return cached;
+    // The player and its screen ask for the same timings at the same moment.
+    return _timingRequests[key] ??= _fetchTimings(key, surah, qari).whenComplete(() {
+      _timingRequests.remove(key);
+    });
+  }
 
+  Future<List<VerseTiming>> _fetchTimings(String key, Surah surah, Qari qari) async {
     final saved = _parseTimings(await _readCache(key) ?? '[]', surah.verses);
     if (saved.isNotEmpty) return _timings[key] = saved;
 
