@@ -178,6 +178,23 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('skipping forth and back while the screen is off ends on the right surah', (tester) async {
+    final app = await TestApp.pump(tester);
+    await app.tap(tester, find.text('Al-Fatihah'));
+    // No frames in between, as with the screen off.
+    await tester.runAsync(() async {
+      for (final skip in [app.player.playNext, app.player.playPrevious]) {
+        skip().ignore();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    await app.settle(tester);
+    expect(app.player.currentSurah!.number, 1);
+    final shown = find.descendant(of: find.byType(PageView).last, matching: find.text('Al-Fatihah'));
+    expect(shown.hitTestable(), findsOneWidget);
+    await app.close(tester);
+  });
+
   testWidgets('the reciter can be changed from the player at the same ayah', (tester) async {
     final app = await TestApp.pump(tester, respond: _timings);
     await app.tap(tester, find.text('Al-Fatihah'));
