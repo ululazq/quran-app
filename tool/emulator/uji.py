@@ -429,9 +429,10 @@ def suara(names, screen_off):
         for name in names:
             if screen_off and marks:
                 screen_on(); launch()
-                if find(name, tries=2) is None: icon("Volume dan suara alam")
+            if find(name, tries=2) is None: icon("Volume dan suara alam")
             tap(name, clickable=True); t = time.time() - r.t0
             shot(f"02-{name}")
+            sh("input keyevent 4"); time.sleep(5); shot(f"03-{name}-video")
             if screen_off: sh("input keyevent 223")
             file, length = DURATION[name]
             hold = length * 2 + 20

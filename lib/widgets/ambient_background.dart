@@ -80,6 +80,13 @@ class _AmbientBackgroundState extends State<AmbientBackground> {
       await controller.dispose();
       return;
     }
+    // Some phones only fail once playback starts: go back to the photo then.
+    controller.addListener(() {
+      if (!controller.value.hasError || _video != controller) return;
+      debugPrint('Background video failed: ${controller.value.errorDescription}');
+      setState(() => _video = null);
+      controller.dispose();
+    });
     setState(() {
       _video = controller;
       _update();

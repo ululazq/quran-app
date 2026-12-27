@@ -81,6 +81,16 @@ void main() {
     }
   });
 
+  test('background videos use an H.264 profile that phones can decode', () {
+    for (final file in Directory('assets/videos').listSync().whereType<File>().where((f) => f.path.endsWith('.mp4'))) {
+      final text = latin1.decode(file.readAsBytesSync());
+      final config = text.indexOf('avcC');
+      expect(config, isNonNegative, reason: file.path);
+      // Baseline, Main or High. 244 is 4:4:4, which shows as black on phones.
+      expect(text.codeUnitAt(config + 5), isIn([66, 77, 100]), reason: file.path);
+    }
+  });
+
   test('bundled reciters are usable and include the default and popular ones', () async {
     final repo = await create();
     expect(repo.qaris.length, greaterThan(150));
