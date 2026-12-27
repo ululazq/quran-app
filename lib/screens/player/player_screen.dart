@@ -46,7 +46,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final QuranRepository _repository = context.read<QuranRepository>();
 
   /// Pages repeat without end in both directions, like the skip buttons.
-  late final PageController _pages = PageController(initialPage: _surahCount * 1000 + _orderPosition);
+  late final PageController _pages = PageController(initialPage: _targetPage);
+
+  /// Where [_pages] is or is animating to. Animations stand still while the
+  /// screen is off, so the current offset can be outdated.
+  late int _targetPage = _surahCount * 1000 + _orderPosition;
   final _activeAyah = ValueNotifier<int?>(null);
 
   bool _showReader = false;
@@ -83,14 +87,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final reordered = _shuffled != _player.isShuffle;
     _shuffled = _player.isShuffle;
     if (_dragging || !_pages.hasClients) return;
-    final from = _pages.page!.round();
-    var step = (_orderPosition - from) % _surahCount;
+    var step = (_orderPosition - _targetPage) % _surahCount;
     if (step > _surahCount ~/ 2) step -= _surahCount;
     if (step == 0) return;
+    _targetPage += step;
     if (step.abs() == 1 && !reordered && !MediaQuery.disableAnimationsOf(context)) {
-      _pages.animateToPage(from + step, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      _pages.animateToPage(_targetPage, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
     } else {
-      _pages.jumpToPage(from + step);
+      _pages.jumpToPage(_targetPage);
     }
   }
 
@@ -130,7 +134,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _dragging = true;
     } else if (notification is ScrollEndNotification && _dragging) {
       _dragging = false;
-      final surah = _surahAt(_pages.page!.round());
+      _targetPage = _pages.page!.round();
+      final surah = _surahAt(_targetPage);
       if (surah != _player.currentSurah) {
         HapticFeedback.lightImpact();
         _player.play(surah);
