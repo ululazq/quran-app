@@ -389,11 +389,15 @@ class _SeekBarState extends State<_SeekBar> {
                 value: value,
                 max: max > 0 ? max : 1,
                 semanticFormatterCallback: (v) => _format(Duration(milliseconds: v.round())),
-                onChanged: max > 0 ? (v) => setState(() => _dragValue = v) : null,
+                // Never null: disabling a Slider behind a bottom sheet corrupts the
+                // semantics tree in Flutter 3.47.
+                onChanged: (v) {
+                  if (max > 0) setState(() => _dragValue = v);
+                },
                 // Seeking only on release avoids a network request per pixel.
                 onChangeEnd: (v) {
                   _dragValue = null;
-                  player.seek(Duration(milliseconds: v.round()));
+                  if (max > 0) player.seek(Duration(milliseconds: v.round()));
                 },
               ),
               Padding(
