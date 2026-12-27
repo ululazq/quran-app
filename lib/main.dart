@@ -20,7 +20,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final repository = QuranRepository(prefs);
   await Future.wait([repository.loadBundled(), AudioPlayerService.initBackground()]);
-  final player = AudioPlayerService(prefs: prefs, surahs: repository.surahs);
+  final player = AudioPlayerService(prefs: prefs, surahs: repository.surahs, loadTimings: repository.loadTimings);
   await player.initialize();
 
   runApp(QuranApp(repository: repository, player: player));

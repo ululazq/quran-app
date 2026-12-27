@@ -5,6 +5,7 @@ import '../../models/surah_model.dart';
 import '../../services/audio_player_service.dart';
 import '../../services/quran_repository.dart';
 import '../../utils/search.dart';
+import '../../widgets/qari_button.dart';
 import '../../widgets/search_field.dart';
 import '../../widgets/surah_card.dart';
 import '../player/player_screen.dart';
@@ -34,14 +35,11 @@ class SurahListView extends StatefulWidget {
   State<SurahListView> createState() => _SurahListViewState();
 }
 
-class _SurahListViewState extends State<SurahListView> with AutomaticKeepAliveClientMixin {
+class _SurahListViewState extends State<SurahListView> {
   static const _filters = ['Semua', 'Makkiyah', 'Madaniyah', "Juz 'Amma"];
 
   String _query = '';
   String _filter = _filters.first;
-
-  @override
-  bool get wantKeepAlive => true;
 
   bool _matchesFilter(Surah s) => switch (_filter) {
     'Makkiyah' => s.isMeccan,
@@ -52,7 +50,6 @@ class _SurahListViewState extends State<SurahListView> with AutomaticKeepAliveCl
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final surahs =
         context
             .select<QuranRepository, List<Surah>>((r) => r.surahs)
@@ -61,6 +58,7 @@ class _SurahListViewState extends State<SurahListView> with AutomaticKeepAliveCl
 
     return Column(
       children: [
+        const QariBar(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: SearchField(

@@ -25,6 +25,7 @@ class FakePlayer extends AudioPlayerPlatform {
   ShuffleModeMessage shuffleMode = ShuffleModeMessage.none;
   final seeks = <SeekRequest>[];
   List<String> urls = [];
+  List<int> shuffleOrder = [];
 
   void emit([ProcessingStateMessage state = ProcessingStateMessage.ready]) {
     _events.add(
@@ -55,6 +56,7 @@ class FakePlayer extends AudioPlayerPlatform {
     if (owner.failLoads) throw PlatformException(code: '0', message: 'offline');
     final source = request.audioSourceMessage as ConcatenatingAudioSourceMessage;
     urls = [for (final c in source.children) (c as UriAudioSourceMessage).uri];
+    shuffleOrder = source.shuffleOrder;
     index = request.initialIndex ?? 0;
     position = request.initialPosition ?? Duration.zero;
     owner.loads++;
@@ -98,7 +100,11 @@ class FakePlayer extends AudioPlayerPlatform {
   }
 
   @override
-  Future<SetShuffleOrderResponse> setShuffleOrder(SetShuffleOrderRequest request) async => SetShuffleOrderResponse();
+  Future<SetShuffleOrderResponse> setShuffleOrder(SetShuffleOrderRequest request) async {
+    shuffleOrder = (request.audioSourceMessage as ConcatenatingAudioSourceMessage).shuffleOrder;
+    return SetShuffleOrderResponse();
+  }
+
   @override
   Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async => SetVolumeResponse();
   @override

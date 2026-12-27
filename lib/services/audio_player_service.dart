@@ -7,9 +7,36 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/backsound_model.dart';
+import '../models/ayah_model.dart';
 import '../models/qari_model.dart';
 import '../models/surah_model.dart';
 import 'ambient_mixer.dart';
+
+/// One shuffled order of all surahs that survives reloading the playlist, so
+/// that swiping, the skip buttons and auto-advance agree. just_audio's own
+/// order changes on every load, hence the ignored callbacks.
+class _SurahOrder extends ShuffleOrder {
+  _SurahOrder(int count) : indices = [for (var i = 0; i < count; i++) i];
+
+  @override
+  final List<int> indices;
+
+  void reshuffle({required int first}) {
+    indices
+      ..shuffle()
+      ..remove(first)
+      ..insert(0, first);
+  }
+
+  @override
+  void shuffle({int? initialIndex}) {}
+  @override
+  void insert(int index, int count) {}
+  @override
+  void removeRange(int start, int end) {}
+  @override
+  void clear() {}
+}
 
 /// Plays all 114 surahs of one reciter as a native playlist, so that
 /// auto-advance, repeat and shuffle keep working with the screen off.
@@ -19,13 +46,16 @@ class AudioPlayerService extends ChangeNotifier {
     required List<Surah> surahs,
     AudioPlayer? player,
     AmbientMixer? ambient,
+    Future<List<VerseTiming>> Function(Surah, Qari)? loadTimings,
   }) : assert(surahs.length == 114),
        _prefs = prefs,
        _surahs = surahs,
        _player = player ?? AudioPlayer(),
-       _ambient = ambient ?? AmbientMixer();
+       _ambient = ambient ?? AmbientMixer(),
+       _loadTimings = loadTimings;
 
   static const _qariKey = 'qari';
+  static const _recentQarisKey = 'recent_qaris';
   static const _surahKey = 'last_surah';
   static const _positionKey = 'last_position_ms';
   static const _loopKey = 'loop_mode';
@@ -40,9 +70,13 @@ class AudioPlayerService extends ChangeNotifier {
   final List<Surah> _surahs;
   final AudioPlayer _player;
   final AmbientMixer _ambient;
+  final Future<List<VerseTiming>> Function(Surah, Qari)? _loadTimings;
+  late final _sequentialOrder = [for (var i = 0; i < _surahs.length; i++) i];
+  late final _shuffledOrder = _SurahOrder(_surahs.length);
   final _subscriptions = <StreamSubscription<void>>[];
 
   Qari _qari = Qari.defaultQari;
+  List<int> _recentQariIds = const [];
   Surah? _surah;
   final _position = ValueNotifier(Duration.zero);
   bool _isPlaying = false;
@@ -59,6 +93,11 @@ class AudioPlayerService extends ChangeNotifier {
   /// Reciter whose playlist the native player holds; null forces a reload.
   Qari? _loadedQari;
   int _loadRequest = 0;
+
+  /// Reciter whose recording [_position] still refers to while the matching
+  /// position in the new reciter's recording is looked up.
+  Qari? _switchingFrom;
+  bool _playAfterSwitch = false;
   bool _isLoading = false;
 
   /// Index requested from the native player. Events for the previous track can
@@ -72,8 +111,14 @@ class AudioPlayerService extends ChangeNotifier {
   int _sleepMinutes = 0;
 
   Qari get currentQari => _qari;
+
+  /// Most recent first, starting with the current reciter.
+  List<int> get recentQariIds => _recentQariIds;
   Surah? get currentSurah => _surah;
-  Duration get duration => _loadedQari == null ? Duration.zero : _player.duration ?? Duration.zero;
+
+  /// Surah indices in the order that next, previous and swiping follow.
+  List<int> get playOrder => _shuffle ? _shuffledOrder.indices : _sequentialOrder;
+  Duration get duration => _loadedQari != _qari ? Duration.zero : _player.duration ?? Duration.zero;
 
   /// Kept out of [notifyListeners]: it changes several times per second.
   ValueListenable<Duration> get position => _position;
@@ -137,6 +182,13 @@ class AudioPlayerService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Saved reciter ignored: $e');
     }
+    _recentQariIds = [
+      _qari.id,
+      ...(_prefs.getStringList(_recentQarisKey) ?? const [])
+          .map(int.tryParse)
+          .whereType<int>()
+          .where((id) => id != _qari.id),
+    ];
     final surah = _prefs.getInt(_surahKey);
     if (surah != null && surah >= 1 && surah <= _surahs.length) {
       _surah = _surahs[surah - 1];
@@ -144,6 +196,7 @@ class AudioPlayerService extends ChangeNotifier {
     }
     _loopMode = LoopMode.values.asNameMap()[_prefs.getString(_loopKey)] ?? LoopMode.all;
     _shuffle = _prefs.getBool(_shuffleKey) ?? false;
+    if (_shuffle) _shuffledOrder.reshuffle(first: (_surah?.number ?? 1) - 1);
     _quranVolume = (_prefs.getDouble(_quranVolumeKey) ?? 1).clamp(0, 1).toDouble();
     _ambientVolume = (_prefs.getDouble(_ambientVolumeKey) ?? 0.5).clamp(0, 1).toDouble();
     _backsound = Backsound.byId(_prefs.getString(_backsoundKey));
@@ -183,8 +236,8 @@ class AudioPlayerService extends ChangeNotifier {
       if (index != _pendingIndex) return;
       _pendingIndex = null;
     }
-    // Before a playlist is loaded the native index says nothing about _surah.
-    if (_loadedQari == null || _surah?.number == index + 1) return;
+    // Until this reciter's playlist is loaded the native index says nothing about _surah.
+    if (_loadedQari != _qari || _surah?.number == index + 1) return;
     _surah = _surahs[index];
     _position.value = Duration.zero;
     _saveTrack();
@@ -192,7 +245,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void _onPosition(Duration position) {
-    if (_isLoading || _loadedQari == null || _pendingIndex != null) return;
+    if (_isLoading || _loadedQari != _qari || _pendingIndex != null) return;
     if (_player.processingState == ProcessingState.idle) return;
     _position.value = position;
     if (_isPlaying && DateTime.now().difference(_positionSavedAt) > const Duration(seconds: 10)) {
@@ -219,6 +272,7 @@ class AudioPlayerService extends ChangeNotifier {
     final request = ++_loadRequest;
     final target = qari ?? _qari;
     final index = surah.number - 1;
+    _switchingFrom = null;
     _qari = target;
     _surah = surah;
     _position.value = position;
@@ -233,13 +287,15 @@ class AudioPlayerService extends ChangeNotifier {
         await _player.seek(position, index: index);
       } else {
         _loadedQari = null;
-        await _player.setAudioSources(_buildPlaylist(target), initialIndex: index, initialPosition: position);
+        await _player.setAudioSources(
+          _buildPlaylist(target),
+          initialIndex: index,
+          initialPosition: position,
+          shuffleOrder: _shuffledOrder,
+        );
         if (request != _loadRequest) return;
         _loadedQari = target;
-        if (_shuffle) {
-          await _player.shuffle();
-          await _player.setShuffleModeEnabled(true);
-        }
+        if (_shuffle) await _player.setShuffleModeEnabled(true);
       }
       if (request != _loadRequest) return;
       _isLoading = false;
@@ -263,15 +319,51 @@ class AudioPlayerService extends ChangeNotifier {
       ),
   ];
 
-  /// Applies immediately while playing; otherwise on the next play.
+  /// Continues at the same ayah when both recordings have ayah timings,
+  /// otherwise at the start of the surah. Does not start a paused player.
   Future<void> selectQari(Qari qari) async {
     if (qari == _qari) return;
     final surah = _surah;
-    if (_isPlaying && surah != null) return play(surah, qari: qari);
+    final from = _switchingFrom ?? _qari;
+    if (_switchingFrom == null) _playAfterSwitch = _isPlaying;
     _qari = qari;
-    _position.value = Duration.zero;
+    _recentQariIds = [qari.id, ..._recentQariIds.where((id) => id != qari.id)].take(4).toList();
+    _prefs.setStringList(_recentQarisKey, [for (final id in _recentQariIds) '$id']);
+    if (surah == null) {
+      _saveTrack();
+      notifyListeners();
+      return;
+    }
+
+    final request = ++_loadRequest;
+    _switchingFrom = from;
+    _isLoading = true;
+    notifyListeners();
+    final position = await _sameAyah(surah, from, qari);
+    if (request != _loadRequest) return;
+    if (_playAfterSwitch) return play(surah, position: position);
+    _switchingFrom = null;
+    _isLoading = false;
+    _position.value = position;
     _saveTrack();
     notifyListeners();
+  }
+
+  Future<Duration> _sameAyah(Surah surah, Qari from, Qari to) async {
+    final load = _loadTimings;
+    if (from == to) return _position.value;
+    if (load == null) return Duration.zero;
+    final List<List<VerseTiming>> timings;
+    try {
+      timings = await Future.wait([load(surah, from), load(surah, to)]).timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      return Duration.zero;
+    }
+    final ayah = activeAyahAt(timings[0], _position.value.inMilliseconds);
+    for (final t in timings[1]) {
+      if (t.ayah == ayah) return Duration(milliseconds: t.startMs);
+    }
+    return Duration.zero;
   }
 
   Future<void> playNext() => _skip(1);
@@ -280,13 +372,13 @@ class AudioPlayerService extends ChangeNotifier {
   Future<void> _skip(int offset) async {
     final surah = _surah;
     if (surah == null) return;
-    final sequential = [for (var i = 0; i < _surahs.length; i++) i];
-    final order = _shuffle && _loadedQari != null ? _player.shuffleIndices : sequential;
+    final order = playOrder;
     final at = order.indexOf(surah.number - 1);
     await play(_surahs[order[(at + offset) % order.length]]);
   }
 
   Future<void> pause() async {
+    _playAfterSwitch = false;
     try {
       await _player.pause();
     } catch (e) {
@@ -297,6 +389,10 @@ class AudioPlayerService extends ChangeNotifier {
   Future<void> resume() async {
     final surah = _surah;
     if (surah == null) return;
+    if (_switchingFrom != null) {
+      _playAfterSwitch = true;
+      return;
+    }
     if (_loadedQari != _qari) return play(surah, position: _position.value);
     unawaited(_player.play());
   }
@@ -321,6 +417,7 @@ class AudioPlayerService extends ChangeNotifier {
 
   Future<void> toggleShuffle() async {
     _shuffle = !_shuffle;
+    if (_shuffle) _shuffledOrder.reshuffle(first: (_surah?.number ?? 1) - 1);
     _prefs.setBool(_shuffleKey, _shuffle);
     notifyListeners();
     if (_loadedQari == null) return;

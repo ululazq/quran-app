@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart'
     show LoopModeMessage, ProcessingStateMessage, ShuffleModeMessage;
+import 'package:quran_app/models/ayah_model.dart';
 import 'package:quran_app/models/backsound_model.dart';
 import 'package:quran_app/models/qari_model.dart';
 import 'package:quran_app/services/ambient_mixer.dart';
@@ -25,12 +28,14 @@ void main() {
   late FakeAudioPlatform platform;
   late List<FakeVoice> voices;
   late AudioPlayerService service;
+  Future<List<VerseTiming>> Function(Qari qari)? timings;
 
   Future<AudioPlayerService> create() async {
     voices = [];
     final s = AudioPlayerService(
       prefs: await SharedPreferences.getInstance(),
       surahs: testSurahs,
+      loadTimings: (_, qari) async => await timings?.call(qari) ?? const [],
       ambient: AmbientMixer(
         createVoice: () {
           voices.add(FakeVoice());
@@ -44,6 +49,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    timings = null;
     platform = FakeAudioPlatform.install();
     service = await create();
   });
@@ -136,6 +142,103 @@ void main() {
     expect(platform.player!.urls[35], 'https://example.com/other/036.mp3');
     expect(service.currentSurah!.number, 36);
     expect(service.isPlaying, isTrue);
+  });
+
+  // The other reciter takes twice as long for every ayah.
+  Future<List<VerseTiming>> paced(Qari qari) async {
+    final pace = qari == otherQari ? 20000 : 10000;
+    return [for (var i = 1; i <= 7; i++) VerseTiming(i, i * pace, (i + 1) * pace)];
+  }
+
+  test('switching qari continues at the same ayah', () async {
+    timings = paced;
+    await start(36);
+    await service.seek(const Duration(seconds: 34));
+    await service.selectQari(otherQari);
+    await settle();
+    expect(service.isPlaying, isTrue);
+    expect(platform.player!.index, 35);
+    expect(platform.player!.position, const Duration(seconds: 60));
+  });
+
+  test('switching qari while paused keeps the ayah for the next play', () async {
+    timings = paced;
+    await start(36);
+    await service.seek(const Duration(seconds: 34));
+    await service.pause();
+    await settle();
+    await service.selectQari(otherQari);
+    await settle();
+    expect(service.isPlaying, isFalse);
+    expect(service.position.value, const Duration(seconds: 60));
+    await service.resume();
+    await settle();
+    expect(platform.player!.position, const Duration(seconds: 60));
+  });
+
+  test('pause, play and a second choice are honoured while ayah timings load', () async {
+    final gate = Completer<void>();
+    timings = (qari) async {
+      await gate.future;
+      return paced(qari);
+    };
+    const third = Qari(
+      id: 10,
+      name: 'T',
+      moshafId: 10,
+      moshafName: 'Hafs - Murattal',
+      server: 'https://example.com/t/',
+    );
+    await start(36);
+    await service.seek(const Duration(seconds: 34));
+    final first = service.selectQari(third);
+    final second = service.selectQari(otherQari);
+    await service.pause();
+    await settle();
+    gate.complete();
+    await Future.wait([first, second]);
+    await settle();
+    expect(service.isPlaying, isFalse);
+    expect(service.isBuffering, isFalse);
+    expect(service.position.value, const Duration(seconds: 60));
+
+    final blocked = Completer<void>();
+    timings = (qari) async {
+      await blocked.future;
+      return paced(qari);
+    };
+    final back = service.selectQari(Qari.defaultQari);
+    await service.resume();
+    blocked.complete();
+    await back;
+    await settle();
+    expect(service.isPlaying, isTrue);
+    expect(platform.player!.position, const Duration(seconds: 30));
+  });
+
+  test('recent reciters are remembered, latest first', () async {
+    await service.selectQari(otherQari);
+    expect(service.recentQariIds, [9, Qari.defaultQari.id]);
+    service.dispose();
+    platform = FakeAudioPlatform.install();
+    service = await create();
+    expect(service.recentQariIds, [9, Qari.defaultQari.id]);
+  });
+
+  test('the shuffled order survives a qari change and matches the native playlist', () async {
+    await service.toggleShuffle();
+    await start(10);
+    final order = [...service.playOrder];
+    expect(order, isNot([for (var i = 0; i < 114; i++) i]));
+    expect(platform.player!.shuffleOrder, order);
+    await service.selectQari(otherQari);
+    await settle();
+    expect(service.playOrder, order);
+    expect(platform.player!.shuffleOrder, order);
+    await service.toggleShuffle();
+    await service.toggleShuffle();
+    expect(service.playOrder.first, 9);
+    expect(platform.player!.shuffleOrder, service.playOrder);
   });
 
   test('selecting a qari while paused does not start playback', () async {

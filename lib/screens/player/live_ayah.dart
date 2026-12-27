@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import '../../models/ayah_model.dart';
 import '../../models/surah_model.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/qari_button.dart';
 
 /// Shows only the ayah being recited, with its translation. Tapping it opens
 /// the full text.
 class LiveAyah extends StatelessWidget {
   final Surah surah;
-  final String qari;
   final SurahText text;
   final List<VerseTiming> timings;
   final ValueListenable<int?> activeAyah;
@@ -19,7 +19,6 @@ class LiveAyah extends StatelessWidget {
   const LiveAyah({
     super.key,
     required this.surah,
-    required this.qari,
     required this.text,
     required this.timings,
     required this.activeAyah,
@@ -47,13 +46,7 @@ class LiveAyah extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, shadows: _shadows),
                 ),
-                Text(
-                  qari,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppTheme.primaryEmeraldLight, fontSize: 14, shadows: _shadows),
-                ),
-                const SizedBox(height: 4),
+                const QariButton(),
                 Text(where, style: _whereStyle),
               ],
               SizedBox(height: compact ? 4 : 8),

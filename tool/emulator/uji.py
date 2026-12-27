@@ -222,9 +222,10 @@ def dasar():
     check("aplikasi terbuka", find("Al-Quran Digital"), f"{ms} ms")
     shot("01-beranda"); dump("beranda")
     check("daftar surah tampil", find("Al-Fatihah"))
-    tap("Qari", exact=True); time.sleep(2); shot("02-qari")
-    check("daftar qari tampil", find("Abdelbari"))
-    tap("Surah", exact=True)
+    tap("Ganti", exact=True); time.sleep(2); shot("02-qari")
+    check("daftar qari tampil", find("Terakhir dipakai") and find("Abdelbari"))
+    back()
+    check("panel qari tertutup", find("Terakhir dipakai", tries=1) is None)
     search("ikhlas"); shot("03-cari")
     n = find("Al-Ikhlas")
     check("pencarian menemukan Al-Ikhlas", n is not None)
@@ -293,13 +294,26 @@ def putar():
     back(); time.sleep(1); shot("05b-pemutar-ditutup")
     check("keyboard tidak muncul lagi setelah pemutar ditutup", "mInputShown=true" not in sh("dumpsys input_method"))
     hide_keyboard()
-    tap("Qari", exact=True); time.sleep(1)
+    tap("Ganti", exact=True); time.sleep(1)
     cards = [n for n in nodes() if "Hafs •" in label(n) and "Mishary" not in label(n)]
     if check("ada qari lain", cards):
         name = label(cards[0]).split("\n")[0]
         tap_node(cards[0]); time.sleep(6); shot("06-ganti-qari")
         d = sh("dumpsys media_session")
         check("ganti qari saat memutar", name in d and session()[0] == 3, name)
+        check("panel tertutup dan beranda menampilkan qari baru", find("Terakhir dipakai", tries=1) is None and find("Ganti", exact=True) and find(name), name)
+    open_surah("Al-Kausar"); playing("Al-Kausar", name="Al-Kausar diputar dengan qari baru")
+    icon("Acak: mati"); shot("07-acak")
+    def swipe(left):
+        before = session()[2]
+        sh(f"input swipe {900 if left else 180} 700 {180 if left else 900} 700 150")
+        s = wait(lambda s: s[0] == 3 and s[2] != before, 45) or session()
+        time.sleep(1); return s[2]
+    a = swipe(True); shot("08-geser-acak"); b = swipe(True); c = swipe(False); d = swipe(False)
+    check("geser saat acak: bukan surah sebelah", (a, b) != ("Al-Kafirun", "An-Nasr") and len({"Al-Kausar", a, b}) == 3, (a, b))
+    check("geser balik kembali ke surah tadi", (c, d) == (a, "Al-Kausar"), (c, d))
+    icon("Surah berikutnya"); s = wait(lambda s: s[2] != "Al-Kausar", 45)
+    check("tombol berikutnya searah dengan geseran", s and s[2] == a, (s, a))
 
 
 def latar():
@@ -376,6 +390,17 @@ def ayat():
     icon("Putar")
     s = wait(lambda s: s[0] == 3, 40); time.sleep(2); s = session()
     check("lanjut dari posisi terakhir", s[0] == 3 and before - 15 < s[1] < before + 20, f"sebelum {before:.0f}, sesudah {s[1]:.0f}")
+    open_surah("Al-Mulk"); time.sleep(3)
+    def shown():
+        return next((int(m.group(1)) for n in nodes() for m in [re.search(r"Ayat (\d+) dari 30", label(n))] if m), None)
+    old = shown()
+    tap("Mishary Alafasi", clickable=True); tap("Populer", exact=True); time.sleep(1); shot("07-pilih-qari")
+    cards = [n for n in nodes() if "Hafs •" in label(n) and "Mishary" not in label(n)]
+    if check("ada qari populer lain", cards):
+        name = label(cards[0]).split("\n")[0]
+        tap_node(cards[0]); wait(lambda s: s[0] == 3, 30); time.sleep(4); new = shown(); shot("08-qari-baru")
+        ok = old is not None and new is not None and old <= new <= old + 1
+        check("ganti qari di pemutar lanjut dari ayat yang sama", ok and find(name) and session()[0] == 3, f"{name}: ayat {old} -> {new}, {session()}")
 
 
 def luring():

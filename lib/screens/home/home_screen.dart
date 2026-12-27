@@ -5,7 +5,6 @@ import '../../services/audio_player_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/mini_player.dart';
 import 'favorites_view.dart';
-import 'qari_list_view.dart';
 import 'settings_view.dart';
 import 'surah_list_view.dart';
 
@@ -57,12 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final content = Column(
       children: [
         if (showHeader) _buildHeader(),
-        Expanded(
-          child: IndexedStack(
-            index: _tab,
-            children: [_MainTabs(compact: !showHeader), const FavoritesView(), const SettingsView()],
-          ),
-        ),
+        Expanded(child: IndexedStack(index: _tab, children: const [SurahListView(), FavoritesView(), SettingsView()])),
       ],
     );
 
@@ -140,42 +134,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MainTabs extends StatelessWidget {
-  final bool compact;
-
-  const _MainTabs({required this.compact});
-
-  @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          Container(
-            margin: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 8),
-            padding: EdgeInsets.all(compact ? 0 : 4),
-            decoration: BoxDecoration(
-              color: AppTheme.bgSurface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.divider),
-            ),
-            child: TabBar(
-              indicator: BoxDecoration(gradient: AppTheme.emeraldGradient, borderRadius: BorderRadius.circular(10)),
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.transparent,
-              labelColor: Colors.black,
-              unselectedLabelColor: AppTheme.textSecondary,
-              labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              tabs: const [Tab(text: 'Surah'), Tab(text: 'Qari')],
-            ),
-          ),
-          const Expanded(child: TabBarView(children: [SurahListView(), QariListView()])),
         ],
       ),
     );
